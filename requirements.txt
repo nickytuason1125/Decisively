@@ -88,7 +88,7 @@ exifread==3.5.1                    # EXIF from RAW — pure Python, offline. PIL
 duckdb==1.5.2
 
 # ── Utilities ─────────────────────────────────────────────────────────────────
-numpy==2.4.3
+numpy==2.5.5
 requests==2.33.1
 psutil==7.2.2                      # EVERY RAM guard in the app. Its absence is
                                    #   silent-dangerous: tier_select.free_ram_gb()
