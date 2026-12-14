@@ -25,7 +25,7 @@
     "@fontsource-variable/geist-mono": "^5.3.0",
     "@fontsource-variable/space-grotesk": "^5.3.0",
     "@tauri-apps/api": "^2.10.1",
-    "@tauri-apps/plugin-dialog": "^2.7.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
     "axios": "^1.6.7",
     "clsx": "^2.1.0",
     "lucide-react": "^0.344.0",
