@@ -43,6 +43,8 @@ os.environ["FIRSTCUT_CLOUD_LLM"] = "0"
 # tests exercise the local-model logic with fakes, so the suite allows it;
 # tests of the cloud-only default set FIRSTCUT_LOCAL_LLM=0 themselves.
 os.environ["FIRSTCUT_LOCAL_LLM"] = "1"
+# Same for vision models: production is cloud-only, the suite exercises local logic.
+os.environ["FIRSTCUT_LOCAL_MODELS"] = "1"
 os.environ.pop("OPENROUTER_API_KEY", None)
 
 # Production pauses INDEFINITELY on OOM (the keep-trucking contract); in tests
@@ -92,3 +94,23 @@ def pytest_sessionfinish(session, exitstatus):  # noqa: ARG001
     is a bug, and that is the one this file exists to prevent."""
     import shutil
     shutil.rmtree(_TMP, ignore_errors=True)
+
+
+@pytest.fixture(autouse=True)
+def _isolate_cloud_engine(tmp_path, monkeypatch):
+    """The developer's real Cloud-engine settings (cache/cloud_engine.json) must
+    never leak into tests: with them on, the RAM gate is skipped and cloud
+    calls could be made. Tests that need the engine set their own config."""
+    try:
+        import cloud_engine
+    except Exception:
+        yield
+        return
+    monkeypatch.delenv("FIRSTCUT_CLOUD_ENGINE_URL", raising=False)
+    monkeypatch.delenv("FIRSTCUT_CLOUD_ENGINE_KEY", raising=False)
+    monkeypatch.setattr(cloud_engine, "CONFIG_PATH", tmp_path / "ce_config.json")
+    monkeypatch.setattr(cloud_engine, "USAGE_PATH", tmp_path / "ce_usage.jsonl")
+    monkeypatch.setattr(cloud_engine, "CKPT_PATH", tmp_path / "ce_ckpt.json")
+    cloud_engine._drop_cache()
+    yield
+    cloud_engine._drop_cache()

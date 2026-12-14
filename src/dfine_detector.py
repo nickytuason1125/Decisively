@@ -85,6 +85,8 @@ def _load():
     global _model, _processor, _person_id, _device
     if _model is not None:
         return _model, _processor
+    import local_models
+    local_models.require("The person detector")
     if not _MODEL_DIR.exists():
         print(
             "[dfine] models/dfine_nano/ not found — run "

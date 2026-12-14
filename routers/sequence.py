@@ -559,12 +559,43 @@ def _get_clip_searcher() -> "_CLIPTextSearch":
     return _clip_searcher
 
 
+def _cloud_rank_by_brief(input_data: list, brief: str) -> list:
+    import cloud_engine
+    import lance_store
+    q = np.asarray(cloud_engine.embed_texts([brief])[0], dtype=np.float32)
+    q = q / (np.linalg.norm(q) or 1.0)
+    embs = lance_store.query_embeddings_for_paths_bulk(
+        [d[0] for d in input_data], same_model_ok=True)
+    sims = {}
+    for p, e in embs.items():
+        n = float(np.linalg.norm(e))
+        if n > 0:
+            sims[p] = float(np.dot(q, e) / n)
+    ranked = [d for d in input_data if d[0] in sims]
+    ranked.sort(key=lambda d: -sims[d[0]])
+    return ranked + [d for d in input_data if d[0] not in sims]
+
+
 def _clip_rank_by_brief(input_data: list, brief: str) -> list:
     """
     Re-rank (path, data) pairs by CLIP text-image similarity to the brief.
     Falls back to original order silently if CLIP is unavailable.
+
+    Cloud engine on: the brief is embedded by the worker's SigLIP-2 text tower and
+    compared with the photos' stored embeddings — nothing loads here. Photos with
+    no stored embedding keep their order, after the ranked ones.
     """
     try:
+        import cloud_engine
+        if cloud_engine.enabled():
+            return _cloud_rank_by_brief(input_data, brief)
+    except Exception as exc:
+        print(f"[director] cloud brief ranking unavailable ({exc}) — keeping order")
+        return input_data
+    try:
+        import local_models
+        if not local_models.allowed():
+            return input_data
         searcher = _get_clip_searcher()
         paths    = [d[0] for d in input_data]
         ranked   = searcher.rank(paths, brief)          # [(path, sim), …]

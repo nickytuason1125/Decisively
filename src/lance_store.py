@@ -427,7 +427,16 @@ def query_light_all() -> list[dict]:
     return [_row_to_dict(r) for r in rows]   # taste_summary (2026-09-15)
 
 
-def query_embeddings_for_paths_bulk(paths: list[str]) -> dict[str, np.ndarray]:
+def same_model(tag_a: str, tag_b: str) -> bool:
+    """True when two encoder tags name the same weights on different loaders
+    (ONNX here, PyTorch on the cloud worker: embedding cosine ~0.9997). Good
+    enough to RANK by text similarity; the grade cache still demands an exact tag."""
+    a, b = str(tag_a or ""), str(tag_b or "")
+    return bool(a and b) and a.replace("-onnx", "") == b.replace("-onnx", "")
+
+
+def query_embeddings_for_paths_bulk(paths: list[str],
+                                    same_model_ok: bool = False) -> dict[str, np.ndarray]:
     """{path: embedding} for wanted paths — WITHOUT the SQL IN-clause.
 
     2026-09-15: query_embeddings_by_paths's `path IN ('C:\\Users\\…')` matched
@@ -461,7 +470,8 @@ def query_embeddings_for_paths_bulk(paths: list[str]) -> dict[str, np.ndarray]:
             emb = r.get("embedding")
             if emb is None:
                 continue
-            if str(r.get("encoder_source") or "") != cur_tag:
+            _tag = str(r.get("encoder_source") or "")
+            if _tag != cur_tag and not (same_model_ok and same_model(_tag, cur_tag)):
                 _skipped += 1
                 continue
             arr = np.array(emb, dtype=np.float32)

@@ -55,13 +55,18 @@ class Assessment:
 
 def assess(total_gb: Optional[float],
            free_gb: Optional[float],
-           disk_free_gb: Optional[float]) -> Assessment:
+           disk_free_gb: Optional[float],
+           cloud: bool = False) -> Assessment:
     """Classify this machine. NEVER blocking.
 
     Browsing an existing library, adjusting ratings and exporting a sequence
     all work fine with no memory to spare, because none of them loads an
     encoder. Refusing to start would remove those to prevent a failure that
     already has a clear error message at the moment it actually matters.
+
+    cloud: grading runs on the cloud GPU (cloud_engine.enabled()). Nothing AI
+    loads here then, so neither RAM floor applies; quoting them sent the
+    photographer closing apps for nothing. Disk still matters.
     """
     if total_gb is None or free_gb is None:
         return Assessment("unknown",
@@ -71,21 +76,22 @@ def assess(total_gb: Optional[float],
     notes: list[str] = []
     level = "ok"
 
-    if free_gb < GRADE_FLOOR_GB:
-        level = "insufficient"
-        notes.append(
-            f"Only {free_gb:.1f} GB of memory is free. Grading needs "
-            f"{GRADE_FLOOR_GB} GB and the vision model will not load under "
-            f"{ENCODER_FLOOR_GB} GB. Browsing and rating still work; close a "
-            f"few apps before starting a cull."
-        )
-    elif free_gb < COMFORTABLE_FREE_GB:
-        level = "tight"
-        notes.append(
-            f"{free_gb:.1f} GB free. A cull will run, but it may drop to a "
-            f"lighter encoder tier. Close a few heavy apps for the full "
-            f"pipeline ({COMFORTABLE_FREE_GB:.0f} GB free is comfortable)."
-        )
+    if not cloud:
+        if free_gb < GRADE_FLOOR_GB:
+            level = "insufficient"
+            notes.append(
+                f"Only {free_gb:.1f} GB of memory is free. Grading needs "
+                f"{GRADE_FLOOR_GB} GB and the vision model will not load under "
+                f"{ENCODER_FLOOR_GB} GB. Browsing and rating still work; close a "
+                f"few apps before starting a cull."
+            )
+        elif free_gb < COMFORTABLE_FREE_GB:
+            level = "tight"
+            notes.append(
+                f"{free_gb:.1f} GB free. A cull will run, but it may drop to a "
+                f"lighter encoder tier. Close a few heavy apps for the full "
+                f"pipeline ({COMFORTABLE_FREE_GB:.0f} GB free is comfortable)."
+            )
 
     if disk_free_gb is not None and disk_free_gb < DISK_HEADROOM_GB:
         level = "insufficient" if level == "ok" else level
@@ -95,11 +101,22 @@ def assess(total_gb: Optional[float],
         )
 
     if not notes:
+        where = (" Grading runs on the cloud GPU, so this computer only prepares "
+                 "and uploads previews." if cloud else "")
         return Assessment("ok",
                           f"System check OK - {free_gb:.1f} GB of "
-                          f"{total_gb:.1f} GB memory free.",
+                          f"{total_gb:.1f} GB memory free.{where}",
                           False)
     return Assessment(level, " ".join(notes), False)
+
+
+def _cloud_grading_on() -> bool:
+    """True when the cloud engine grades (saved Settings or env). Never raises."""
+    try:
+        import cloud_engine
+        return bool(cloud_engine.enabled())
+    except Exception:
+        return False
 
 
 def read_and_assess() -> Assessment:
@@ -118,4 +135,4 @@ def read_and_assess() -> Assessment:
         disk = shutil.disk_usage(Path(__file__).resolve().parent.parent).free / (1024 ** 3)
     except Exception:
         pass
-    return assess(total, free, disk)
+    return assess(total, free, disk, cloud=_cloud_grading_on())

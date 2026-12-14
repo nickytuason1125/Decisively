@@ -43,6 +43,15 @@ async def get_config():
     return JSONResponse({"force_frontier": ff, "version": _version})
 
 
+def _cloud_engine_on() -> bool:
+    """True when grading runs on the cloud GPU (saved Settings or env)."""
+    try:
+        import cloud_engine as _ce
+        return bool(_ce.enabled())
+    except Exception:
+        return False
+
+
 def _ram_payload() -> dict:
     """Shared RAM snapshot for /api/system/ram and /api/events (see system_ram)."""
     import server_impl as _si
@@ -66,6 +75,9 @@ def _ram_payload() -> dict:
     elif _phys_free is None and _free is not None:
         _shown = round(_free, 2)
     return {
+        # True when grading runs on the cloud GPU: the UI then drops the
+        # "grading needs ~3.8 GB" warning (the laptop needs ~0.3 GB).
+        "cloud_engine": _cloud_engine_on(),
         # What is actually free right now (matches Task Manager; the gate's
         # commit figure is ram_commit_free_gb below).
         "ram_free_gb":   _shown,
@@ -86,6 +98,38 @@ class CloudLLMSettings(BaseModel):
     api_key: str | None = Field(default=None, max_length=512)
     model: str | None = Field(default=None, max_length=200)
     monthly_cap_usd: float | None = Field(default=None, ge=0, le=1000)
+
+
+class CloudEngineSettings(BaseModel):
+    enabled: bool | None = None
+    url: str | None = Field(default=None, max_length=300)
+    api_key: str | None = Field(default=None, max_length=512)
+    monthly_cap_photos: int | None = Field(default=None, ge=0, le=10_000_000)
+    allow_local: bool | None = None
+
+
+@router.get("/api/cloud-engine")
+async def cloud_engine_status():
+    """Cloud GPU grading settings + this month's metering. Key is never returned."""
+    import cloud_engine
+    return cloud_engine.public_status()
+
+
+@router.post("/api/cloud-engine")
+async def cloud_engine_save(body: CloudEngineSettings):
+    import cloud_engine
+    u = body.url
+    if u and not u.lower().startswith("https://") and not u.lower().startswith("http://127.0.0.1"):
+        return JSONResponse(status_code=400, content={"error": "The engine URL must start with https://"})
+    return cloud_engine.save_config(enabled=body.enabled, url=u, api_key=body.api_key,
+                                    monthly_cap_photos=body.monthly_cap_photos,
+                                    allow_local=body.allow_local)
+
+
+@router.post("/api/cloud-engine/test")
+async def cloud_engine_test():
+    import cloud_engine
+    return await run_in_threadpool(cloud_engine.test_connection)
 
 
 @router.get("/api/cloud-llm")
@@ -431,6 +475,9 @@ async def model_status():
         "ram_free_gb":        ram_free_gb,
         "ram_total_gb":       ram_total_gb,
         "ram_min_gb":         _GRADE_MIN_RAM_GB,
+        # Same flag as /api/system/ram: the header chip reads this payload
+        # until the first RAM poll lands.
+        "cloud_engine":       _cloud_engine_on(),
     })
 
 

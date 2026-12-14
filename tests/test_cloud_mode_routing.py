@@ -11,7 +11,12 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 import cloud_llm  # noqa: E402
-from test_cloud_llm import fake_api, _answer  # noqa: E402,F401  (fixture reuse)
+import test_cloud_llm as _cl_tests  # noqa: E402
+
+# Fixture reuse. Bound as an attribute, not `from ... import fake_api`: an imported
+# name taken again as a test argument trips the pre-commit F811 check.
+fake_api = _cl_tests.fake_api
+_answer = _cl_tests._answer
 
 
 MSG = [{"role": "user", "content": "x"}]

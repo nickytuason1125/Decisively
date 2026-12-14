@@ -82,6 +82,8 @@ def _registry_hash() -> str:
 
 def _load_model():
     """Load CLIP ViT-B/32 on CPU (warm singleton). Uses the on-disk checkpoint."""
+    import local_models
+    local_models.require("The niche detector")
     import torch  # already imported by the server process
     import _clip_compat  # noqa: F401  — restores pkg_resources.packaging before clip
     import clip

@@ -21,6 +21,12 @@ export function ramReadiness(gs: any): {
   const min: number | null = typeof gs?.ram_min_gb === 'number' ? gs.ram_min_gb : null;
   const unknown = { level: 'unknown' as const, free, total, percent, min,
                     readout: '', tip: 'System memory unknown' };
+  // Grading on the cloud GPU: local RAM is no longer the constraint, so the
+  // chip says so instead of warning about a 3.8 GB floor that does not apply.
+  if (gs?.cloud_engine === true) {
+    return { level: 'clear', free, total, percent, min, readout: 'Cloud',
+             tip: 'Grading runs on the cloud GPU — this computer needs only ~0.3 GB.' };
+  }
   if (free == null || min == null) return unknown;
   // Headroom is the only number that changes a decision here, and it is the
   // only one the grade floor is expressed in, so it is the only one the chip

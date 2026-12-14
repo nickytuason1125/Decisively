@@ -128,6 +128,15 @@ def _drop_text_enc() -> None:
     _text_enc_cpu = None
 
 
+def _cloud_text() -> bool:
+    """Text vectors come from the cloud worker whenever the cloud engine grades."""
+    try:
+        import cloud_engine
+        return cloud_engine.enabled()
+    except Exception:
+        return False
+
+
 def embed_text_query(query: str) -> np.ndarray:
     """
     Encode a natural-language query with SigLIP-2's text tower.
@@ -139,8 +148,15 @@ def embed_text_query(query: str) -> np.ndarray:
          CPU encoding consumes no VRAM, leaving the GPU budget intact.
 
     Returns a normalised (1536,) float32 vector.
+
+    With the cloud engine on, the worker's text tower is used instead — the
+    library's embeddings came from the worker too, so the spaces match and no
+    model loads here.
     """
     global _text_enc_cpu
+
+    if _cloud_text():
+        return _embed_texts([query])[0]
 
     # Refresh the residency LRU stamp — the server's idle reaper must not
     # evict the encoder between queries in an active creative run.
@@ -160,6 +176,8 @@ def embed_text_query(query: str) -> np.ndarray:
 
     # Slow path: load CPU encoder once and cache for the session
     if _text_enc_cpu is None:
+        import local_models
+        local_models.require("The SigLIP-2 text encoder")
         from siglip2_encoder import SigLIP2Encoder
         print("[cd] embed_text_query: loading SigLIP-2 text encoder on CPUâ€¦")
         _text_enc_cpu = SigLIP2Encoder(device="cpu", use_warm=False)
@@ -172,6 +190,9 @@ def embed_text_query(query: str) -> np.ndarray:
 def _embed_texts(queries: list[str]) -> np.ndarray:
     """Batch variant of embed_text_query → (N, 1536) float32 (same encoder paths)."""
     global _text_enc_cpu
+    if _cloud_text():
+        import cloud_engine
+        return np.asarray(cloud_engine.embed_texts(list(queries)), dtype=np.float32)
     try:
         import model_residency as _res_t; _res_t.touch('siglip_text_cpu')
     except Exception:
@@ -183,6 +204,8 @@ def _embed_texts(queries: list[str]) -> np.ndarray:
     except Exception:
         pass
     if _text_enc_cpu is None:
+        import local_models
+        local_models.require("The SigLIP-2 text encoder")
         from siglip2_encoder import SigLIP2Encoder
         print("[cd] _embed_texts: loading SigLIP-2 text encoder on CPUâ€¦")
         _text_enc_cpu = SigLIP2Encoder(device="cpu", use_warm=False)

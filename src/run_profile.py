@@ -193,8 +193,10 @@ SETTINGS = {
     # cloud GPU grading engine (Modal / RunPod) — offloads SigLIP-2 + TOPIQ + NIMA
     "FIRSTCUT_CLOUD_ENGINE_URL":   Setting(str, "", "remote GPU grader endpoint URL; empty = local grading"),
     "FIRSTCUT_CLOUD_ENGINE_KEY":   Setting(str, "", "Bearer token for remote GPU grader"),
-    "FIRSTCUT_CLOUD_ENGINE_PX":    Setting(int, 640, "preview long edge sent to remote GPU grader"),
-    "FIRSTCUT_CLOUD_ENGINE_BATCH": Setting(int, 24, "photos per remote GPU grader batch"),
+    "FIRSTCUT_CLOUD_ENGINE_PX":    Setting(int, 640, "preview long edge sent to remote GPU grader (256-2048)"),
+    "FIRSTCUT_CLOUD_ENGINE_BATCH": Setting(int, 100, "photos per remote GPU grader request (1-100)"),
+    "FIRSTCUT_CLOUD_ENGINE_PARALLEL": Setting(int, 3, "remote GPU grader requests in flight at once (1-6)"),
+    "FIRSTCUT_NO_TORCH_COMPILE": Setting(bool, False, "1 = run TOPIQ eagerly (the cloud worker sets this: a fresh process otherwise recompiles for ~1 min)"),
     # diagnostics
     "FIRSTCUT_RAM_TRACE":   Setting(bool, False, "log RSS/peak per stage"),
     "FIRSTCUT_FUSION_DUMP": Setting(bool, False, "dump per-photo fusion terms"),

@@ -134,6 +134,16 @@ async def warm_encoder():
     if _grading_active.is_set():
         return {"warmed": False, "deferred": "grade in progress — warm deferred"}
     try:
+        import cloud_engine
+        if cloud_engine.enabled():
+            # The encoder lives on the cloud worker; nothing to pre-load here.
+            return {"warmed": False, "cloud": True}
+        import local_models
+        if not local_models.allowed():
+            return {"warmed": False, "reason": local_models.unavailable_reason()}
+    except Exception as exc:
+        return {"warmed": False, "error": str(exc)}
+    try:
         from siglip2_encoder import warm_start
         return {"warmed": bool(warm_start())}
     except Exception as exc:
@@ -589,6 +599,13 @@ async def list_folder(body: dict):
     try:
         from server_impl import _sidecar_warm_on_browse
         _sidecar_warm_on_browse()
+    except Exception:
+        pass
+    # Same signal for the cloud worker: start it now so the grade does not wait
+    # out a cold start. Background, throttled, no-op with the cloud off.
+    try:
+        import cloud_engine
+        cloud_engine.wake()
     except Exception:
         pass
 

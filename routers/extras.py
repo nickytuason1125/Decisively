@@ -202,6 +202,12 @@ async def upload_image(file: UploadFile = File(...)):
     """
     import hashlib as _hl
 
+    try:                      # the text search that follows runs on the cloud worker
+        import cloud_engine
+        cloud_engine.wake()
+    except Exception:
+        pass
+
     # Bounded read — cap memory so an oversized upload can't OOM the process on a
     # RAM-tight machine (was an unbounded await file.read()).
     _MAX_IMG_BYTES = 64 * 1024 * 1024   # 64 MB
@@ -632,6 +638,9 @@ async def pull_model_stream(req: ModelPullRequest):
       range-resume covers them completely. The encoder is not downloadable
       this way — it ships inside the engine bundle itself.
     """
+    import local_models
+    if not local_models.allowed():
+        return JSONResponse(status_code=409, content={"error": local_models.unavailable_reason()})
     def _stream():
         # Imported here, not at module scope: suppress_console patches subprocess
         # at import line 1, and a local import picks up the patched module.

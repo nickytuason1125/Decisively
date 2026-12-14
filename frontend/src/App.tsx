@@ -606,7 +606,7 @@ const [staleBundle,    setStaleBundle]    = useState(false);
   // Live system-memory snapshot, polled every 2 s (see /api/system/ram) so the RAM
   // readiness indicator tracks Task Manager in real time rather than refreshing
   // only on modal open.
-  const [sysRam, setSysRam] = useState<{ram_free_gb:number|null,ram_total_gb:number|null,ram_percent:number|null,ram_min_gb:number,ram_phys_free_gb?:number|null,ram_commit_free_gb?:number|null,commit_limited?:boolean}|null>(null);
+  const [sysRam, setSysRam] = useState<{ram_free_gb:number|null,ram_total_gb:number|null,ram_percent:number|null,ram_min_gb:number,ram_phys_free_gb?:number|null,ram_commit_free_gb?:number|null,commit_limited?:boolean,cloud_engine?:boolean}|null>(null);
   const [preGradeModal,  setPreGradeModal]  = useState<{photoCount:number}|null>(null);
   const preGradeDialogRef = useRef<HTMLDivElement>(null);
   const [dropPreview, setDropPreview] = useState<{paths: string[]; skipped: number; subfolders: number} | null>(null);
@@ -905,7 +905,8 @@ const [creativeRotation,    setCreativeRotation]    = useState<{ used_total?: nu
                        prev.ram_total_gb === d.ram_total_gb &&
                        prev.ram_percent === d.ram_percent &&
                        prev.ram_phys_free_gb === d.ram_phys_free_gb &&
-                       prev.ram_commit_free_gb === d.ram_commit_free_gb;
+                       prev.ram_commit_free_gb === d.ram_commit_free_gb &&
+                       prev.cloud_engine === d.cloud_engine;
           return same ? prev : d;
         });
       }
@@ -1704,7 +1705,8 @@ setCreativeDirectorNote('');
                            prev.ram_total_gb === d.ram_total_gb &&
                            prev.ram_percent === d.ram_percent &&
                            prev.ram_phys_free_gb === d.ram_phys_free_gb &&
-                           prev.ram_commit_free_gb === d.ram_commit_free_gb;
+                           prev.ram_commit_free_gb === d.ram_commit_free_gb &&
+                       prev.cloud_engine === d.cloud_engine;
               return same ? prev : d;
             });
           }
@@ -2911,6 +2913,7 @@ setCreativeDirectorNote('');
               {/* Estimated cull time — measured per-photo cost, doubled (and
                   said so) when free memory will slow the encode down. */}
               {(() => {
+                if (sysRam?.cloud_engine) return null;   // time/RAM estimate is for local grading
                 const free = (sysRam ?? graderStatus)?.ram_free_gb ?? null;
                 const est = cullEstimate(preGradeModal?.photoCount ?? 0, typeof free === 'number' ? free : null);
                 if (!est) return null;

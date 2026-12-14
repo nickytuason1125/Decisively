@@ -3,6 +3,7 @@ import { Cloud } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { CloudLLMSettings, type CloudStatusSummary } from '../CloudLLMSettings';
+import { CloudEngineSettings } from '../CloudEngineSettings';
 
 export const CloudSettingsModal = memo(function CloudSettingsModal({
   open,
@@ -29,7 +30,10 @@ export const CloudSettingsModal = memo(function CloudSettingsModal({
         </div>
       }
     >
-      <CloudLLMSettings standalone onStatus={onStatus} />
+      <div className="flex flex-col gap-4">
+        <CloudEngineSettings />
+        <CloudLLMSettings standalone onStatus={onStatus} />
+      </div>
     </Modal>
   );
 });

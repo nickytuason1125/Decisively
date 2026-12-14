@@ -317,6 +317,8 @@ def get_siglip2_encoder():
     Returns:
         SigLIP2Encoder instance
     """
+    import local_models
+    local_models.require("The SigLIP-2 encoder")
     from siglip2_encoder import SigLIP2Encoder
     return SigLIP2Encoder()
 

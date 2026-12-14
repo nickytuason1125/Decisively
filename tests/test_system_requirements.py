@@ -19,6 +19,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import pytest
+
 _ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_ROOT / "src"))
 
@@ -91,3 +93,37 @@ def test_unknown_readings_do_not_crash_or_alarm():
     r = sc.assess(total_gb=None, free_gb=None, disk_free_gb=None)
     assert r.level == "unknown"
     assert r.blocking is False
+
+
+# ── Cloud grading (2026-12-14) ───────────────────────────────────────────────
+# With the cloud engine on, nothing AI loads on this computer: it only decodes
+# and uploads small previews. "Grading needs 3.8 GB" at every launch was false
+# for that photographer and sent them closing apps for nothing.
+
+def test_cloud_grading_does_not_quote_the_local_grade_floor():
+    r = sc.assess(total_gb=15.7, free_gb=1.3, disk_free_gb=48.0, cloud=True)
+    assert r.level == "ok"
+    assert r.blocking is False
+    assert str(sc.GRADE_FLOOR_GB) not in r.message
+    assert "cloud" in r.message.lower()
+
+
+def test_cloud_grading_still_reports_low_disk():
+    r = sc.assess(total_gb=15.7, free_gb=1.3, disk_free_gb=2.0, cloud=True)
+    assert r.level == "insufficient"
+    assert "disk" in r.message.lower()
+
+
+@pytest.mark.parametrize("cloud_on, expected", [(True, "ok"), (False, "insufficient")])
+def test_launch_check_follows_the_saved_cloud_setting(monkeypatch, cloud_on, expected):
+    import shutil
+    import types
+
+    import psutil
+    import cloud_engine
+    gib = 1024 ** 3
+    monkeypatch.setattr(psutil, "virtual_memory",
+                        lambda: types.SimpleNamespace(total=15.7 * gib, available=1.3 * gib))
+    monkeypatch.setattr(shutil, "disk_usage", lambda _p: types.SimpleNamespace(free=48 * gib))
+    monkeypatch.setattr(cloud_engine, "enabled", lambda: cloud_on)
+    assert sc.read_and_assess().level == expected

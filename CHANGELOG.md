@@ -3,6 +3,36 @@
 All notable changes to FirstCut. Format: [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
+### Added
+- Cloud grading engine (`cloud/modal_grader.py`, `src/cloud_engine.py`): grades on a pay-per-use
+  serverless GPU. Cloud-only by default: no vision model loads on this computer unless allowed.
+- Cloud-only side features: Creative Director text search, the Director's brief ranking and the
+  Close-Ups face panel run on the cloud worker (new `embed_text` and `detect_faces` endpoints).
+  Cloud grades now return each photo's embedding, saved to LanceDB under the worker's encoder tag,
+  so search and Story see cloud-graded photos. `/api/encoder/warm` no longer loads an encoder
+  when the cloud engine is on. With the cloud off and local models off, these features say so
+  instead of loading a model.
+- Opening a folder (or uploading a reference photo) wakes the cloud worker in the background
+  (new `warm` endpoint, at most once per 4 minutes). Measured after a wake: 3-photo grade 27 s
+  instead of 57 s cold; text search 1.5 s instead of 33 s.
+- Accuracy tooling: `scripts/cloud_vs_local.py` and `reports/cloud_accuracy_report.md` compare
+  cloud grades, local grades and your stars.
+
+### Fixed
+- Cloud client dropped every RAW photo without a word (it called a decoder API that does not
+  exist). RAW now previews from the camera's embedded JPEG, upright. Unreadable photos are
+  counted and named, and a folder that is mostly unreadable fails before anything is uploaded.
+- `FIRSTCUT_CLOUD_ENGINE_PX` above 1280 was silently cut to 1280, so a larger preview size could be
+  labelled one size and sent as another. The ceiling is now 2048, and `scripts/cloud_vs_local.py`
+  refuses a size the client would change.
+- With cloud grading on, the launch check no longer says "Grading needs 3.8 GB", and the RAM chip
+  no longer flashes that warning at startup (`/api/models/status` now carries `cloud_engine`).
+  Nothing AI loads locally then, so the local RAM floor does not apply.
+- Cloud worker speed: no per-request recompile, warm encoder recognised on Linux, 100-photo
+  requests with three in flight. Measured: 24 photos 283 s to 28 s warm on the worker; 100 photos
+  from a cold start 159 s to 80 s through the app. The key check now fails closed, with a
+  constant-time compare and a generic 401.
+
 ### Changed
 - Repository hygiene: debug scripts, probe output and logs moved out of the
   tracked tree into a gitignored `scratch/` directory.

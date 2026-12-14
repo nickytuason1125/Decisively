@@ -1330,15 +1330,27 @@ def run_v2(
                     _ce_paths = []
                 if sample_limit and sample_limit > 0:
                     _ce_paths = _ce_paths[:sample_limit]
-                return _ce.grade_folder(
+                _ce_result = _ce.grade_folder(
                     _ce_paths,
                     preset=preset,
                     scan_mode=scan_mode,
                     deep_grade=deep_grade,
                     progress=_p_raw,
                 )
+                # Text search, the Director and Story read embeddings from
+                # LanceDB; without this, cloud-graded photos were invisible to them.
+                _ce.persist_embeddings(_ce_result)
+                return _ce_result
         except Exception as _ce_exc:
+            import local_models as _lm
+            if not _lm.allowed():
+                # Advice about the connection only when the failure WAS about the connection.
+                _advice = "" if getattr(_ce_exc, "explains_itself", False) else " " + _lm.unavailable_reason()
+                raise _lm.LocalModelsDisabled(f"Cloud grading failed ({_ce_exc}).{_advice}") from _ce_exc
             print(f"[v2] Cloud GPU engine unavailable ({_ce_exc}) — falling back to local", flush=True)
+
+    import local_models as _lm_gate
+    _lm_gate.require("Local grading")      # also covers the forced-local rerun
 
     _cloud_route = False
     if not scan_mode and not _force_local:

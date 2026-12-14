@@ -372,6 +372,12 @@ class UniQAHead:
             # run eager (fully functional, just not graph-optimised).
             import importlib.util as _ilu
             _has_triton = _ilu.find_spec("triton") is not None
+            # FIRSTCUT_NO_TORCH_COMPILE=1 forces eager (what Windows runs, since it has
+            # no Triton). The cloud worker sets it: a fresh process otherwise
+            # re-compiles for about a minute per request.
+            import os as _os_nc
+            if _os_nc.environ.get("FIRSTCUT_NO_TORCH_COMPILE", "") == "1":
+                _has_triton = False
             if self._device == "cuda" and _has_triton:
                 try:
                     self._model = torch.compile(self._model, mode="reduce-overhead")

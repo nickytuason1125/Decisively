@@ -82,13 +82,39 @@ import threading as _threading
 _tls = _threading.local()
 
 
-def available() -> bool:
-    """True when face signals can be computed at all."""
+def _local_available() -> bool:
     try:
         import cv2
         return os.path.exists(_MODEL) and hasattr(cv2, "FaceDetectorYN")
     except Exception:
         return False
+
+
+def _where() -> str:
+    """'local', 'cloud' or '' — where detection may run.
+
+    Local only when local models are allowed (the cloud worker sets that). With
+    the app cloud-only, YuNet runs on the worker; with the cloud off too, there
+    is no face detection rather than a model quietly loading here.
+    """
+    try:
+        import local_models
+        if local_models.allowed():
+            return "local" if _local_available() else ""
+    except Exception:
+        pass
+    try:
+        import cloud_engine
+        if cloud_engine.enabled():
+            return "cloud"
+    except Exception:
+        pass
+    return ""
+
+
+def available() -> bool:
+    """True when face signals can be computed at all."""
+    return bool(_where())
 
 
 def eye_state_available() -> bool:
@@ -137,13 +163,19 @@ def detect_faces(bgr: np.ndarray, conf: float = _CONF) -> list:
 
     Never raises: a detector failure must not take down a cull.
     """
-    if bgr is None or not available():
+    if bgr is None:
+        return []
+    where = _where()
+    if not where:
         return []
     try:
-        import cv2
         h, w = bgr.shape[:2]
         if h < 20 or w < 20:
             return []
+        if where == "cloud":
+            import cloud_engine
+            return cloud_engine.detect_faces(bgr, conf)
+        import cv2
         scale = _DET_SIDE / max(h, w)
         if scale < 1.0:
             small = cv2.resize(bgr, (max(1, int(w * scale)), max(1, int(h * scale))),
@@ -183,7 +215,7 @@ def detect_faces(bgr: np.ndarray, conf: float = _CONF) -> list:
         return []
 
 
-def face_metrics(img, conf: float = _CONF) -> dict:
+def face_metrics(img, conf: float = _CONF, faces: Optional[list] = None) -> dict:
     """Face + focus signals for one image (PIL Image or BGR ndarray).
 
     focus_ratio is the subject's sharpness divided by the frame's. Above 1 the
@@ -203,7 +235,8 @@ def face_metrics(img, conf: float = _CONF) -> dict:
             bgr = np.asarray(img.convert("RGB"))[:, :, ::-1].copy()
         else:
             bgr = img
-        faces = detect_faces(bgr, conf)
+        if faces is None:                  # callers that already detected pass them in
+            faces = detect_faces(bgr, conf)
         gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
         g_sharp = _sharpness(gray)
         if not faces:
@@ -312,7 +345,7 @@ def faces_for_ui(path: str, crop_px: int = 72) -> dict:
         rgb = img.convert("RGB")
         bgr = np.asarray(rgb)[:, :, ::-1].copy()
         faces = detect_faces(bgr)
-        metrics = face_metrics(bgr)          # verdicts re-use the same decode
+        metrics = face_metrics(bgr, faces=faces)   # same decode AND same detection
         out.update({k: metrics.get(k) for k in
                     ("faces_detected", "largest_face_frac",
                      "subject_in_focus", "focus_ratio", "eye_state_supported")})

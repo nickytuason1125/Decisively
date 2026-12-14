@@ -75,6 +75,18 @@ def _prewarm_folder_paths(folders: list) -> None:
         pass
 
 
+class _SkipRamGate(Exception):
+    """Control flow: the cloud engine is grading, so the local RAM gate is moot."""
+
+
+def _cloud_engine_on() -> bool:
+    try:
+        import cloud_engine
+        return cloud_engine.enabled()
+    except Exception:
+        return False
+
+
 def _precull_ram_sweep() -> None:
     """Free every parent-process cache that a cull does not need BEFORE it starts.
 
@@ -501,7 +513,14 @@ async def grade_photos_v2_stream(req: GradeRequest):
                                  if _f.lower().endswith(_exts))
             except OSError:
                 pass
-        _plan = _mp.plan_for(_n_photos, requested_scan=req.scan_mode)
+        if _cloud_engine_on():
+            # The GPU worker does the heavy lifting; the laptop only decodes
+            # and uploads small JPEGs (~0.2 GB), so local RAM admission does
+            # not apply.
+            _plan = {"scan_mode": bool(req.scan_mode), "note": None, "enc_batch": None,
+                     "need_gb": None, "free_gb": None}
+        else:
+            _plan = _mp.plan_for(_n_photos, requested_scan=req.scan_mode)
         # Scope honesty (2026-09-07 SD-upload): a force_rescan run over a huge
         # library must never start silently. The user pressed "Re-grade
         # everything" on a 6k SD folder and the run tried to redo ~100k photos —
@@ -658,6 +677,8 @@ async def grade_photos_v2_stream(req: GradeRequest):
             # the request file — the runner has not been spawned yet), and warn
             # in the tight-but-viable band.
             try:
+                if _cloud_engine_on():
+                    raise _SkipRamGate()
                 from src import memory_plan as _mp_spawn
                 _spawn_plan = _mp_spawn.plan_for(_n_photos, requested_scan=req.scan_mode)
                 if _spawn_plan is None:
@@ -686,6 +707,8 @@ async def grade_photos_v2_stream(req: GradeRequest):
                     # the machine still runs out mid-way.
                     yield f"data: {_json.dumps({'notice': f'Tight RAM: {_free_now:.1f} GB free — the cull will run slower. Closing a few apps keeps it fast.'})}\n\n"
                     print(f"[server] Grade advisory: tight RAM {_free_now:.2f} GB free — proceeding", flush=True)
+            except _SkipRamGate:
+                pass
             except Exception as _spawn_gate_exc:
                 print(f"[server] pre-spawn RAM re-check failed (fail-open): {_spawn_gate_exc}", flush=True)
 

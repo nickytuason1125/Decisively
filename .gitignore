@@ -123,3 +123,7 @@ data/ingestion_queue/
 /dist-release/
 /build-release/
 /build-release.log
+
+# Accuracy-check caches: they hold the full paths of your photos
+reports/cloud_vs_local.json
+reports/cloud_orientation_experiment.json

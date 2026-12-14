@@ -812,6 +812,9 @@ def _bg_model_prefetch():
     or CUDA in the server process, which is the ancestor of the grade worker.
     """
     try:
+        import local_models
+        if not local_models.allowed():
+            return                      # cloud-only: never download or warm models
         if _models_ready():
             return
         import subprocess

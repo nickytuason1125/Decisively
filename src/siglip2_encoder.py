@@ -698,6 +698,16 @@ def _worker_tree_cpu(proc) -> "tuple[float | None, int]":
         return None, 0
 
 
+def _spawn_has_wrapper_process() -> bool:
+    """True where the spawned pid is a launcher trampoline, not the interpreter.
+
+    Windows venvs start python.exe through a launcher, so the ready marker's pid
+    (the real interpreter) differs from the pid we spawned. Linux has no such
+    wrapper: the two are the same process, and that must count as ready.
+    """
+    return os.name == "nt"
+
+
 def _warm_ready_wait(proc, timeout_s: float = 45.0, spawn_ts: "float | None" = None) -> bool:
     """Wait until the serve worker writes its ready marker (2026-09-16).
 
@@ -739,7 +749,7 @@ def _warm_ready_wait(proc, timeout_s: float = 45.0, spawn_ts: "float | None" = N
             # The marker's pid is the real interpreter's self-reported pid.
             # Accept it when it is (a) not our wrapper pid, (b) alive and
             # python-named, and (c) written after we spawned (not stale).
-            if (mp and mp != proc.pid
+            if (mp and (mp != proc.pid or not _spawn_has_wrapper_process())
                     and (spawn_ts is None or ts >= spawn_ts - 1.0)):
                 try:
                     import psutil as _ps
@@ -1512,5 +1522,7 @@ class SigLIP2Encoder:
 
 def get_siglip2_encoder() -> SigLIP2Encoder:
     if not hasattr(get_siglip2_encoder, "_instance"):
+        import local_models
+        local_models.require("The SigLIP-2 encoder")
         get_siglip2_encoder._instance = SigLIP2Encoder()
     return get_siglip2_encoder._instance
