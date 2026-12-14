@@ -1,24 +1,26 @@
-# FirstCut
+# Decisively
 
-**A local-first photo culling engine for street photographers.**
-Open a folder, and FirstCut grades every frame, removes near-duplicates and
-sequences your strongest shots, entirely on your own machine.
+**AI photo culling for a faster workflow.**
+Open a shoot and Decisively grades every frame, groups near-duplicates and sequences
+your strongest shots, all on your own machine. It works for any kind of photography.
 
-![FirstCut welcome screen](docs/images/welcome.png)
+![Decisively welcome screen](docs/images/welcome.png)
 
 ## Features
 
-- **Absolute grading.** Every photo is scored as Strong, Mid or Weak from its own
-  quality, never ranked against the rest of the batch.
-- **Duplicate detection.** SigLIP-2 embeddings group near-identical frames and
-  surface the best of each group.
-- **Sequencing.** Multi-objective (NSGA-III) ordering builds a coherent edit from
-  the frames you keep.
-- **Learns your taste.** Star ratings feed a personal model that is only adopted
+- **Absolute grading.** Every photo is scored Strong, Mid or Weak on its own merit,
+  never ranked against the rest of the batch.
+- **Duplicate detection.** SigLIP-2 embeddings group near-identical frames and surface
+  the best of each group.
+- **Sequencing.** Multi-objective (NSGA-III) ordering builds a coherent edit from the
+  frames you keep.
+- **Learns your taste.** Your star ratings train a personal model that is only adopted
   if it beats the default grader on held-out shoots.
-- **Private by default.** Grading runs fully offline. Optional cloud features are
-  off unless you enable them and add your own key.
+- **Private by default.** Grading runs fully offline. Optional cloud features are off
+  unless you enable them and add your own key.
 - **Keyboard-first.** Loupe (`E`), grid (`G`), rate (`1-5`), command palette (`Ctrl+K`).
+- **Tells you when it loses its engine.** A banner appears if the local backend stops
+  answering, and clears itself when it reconnects.
 
 ## Reliability
 
@@ -41,16 +43,15 @@ Measured on a Windows laptop with 16 GB RAM, using the repository's own scripts
 - **Frontend:** React, TypeScript, Vite, Tailwind.
 - **Desktop shell:** pywebview, with an optional Tauri build.
 
-See [architecture.md](architecture.md), [MODELS.md](MODELS.md) and
-[SECURITY.md](SECURITY.md).
+See [architecture.md](architecture.md), [MODELS.md](MODELS.md) and [SECURITY.md](SECURITY.md).
 
 ## Getting started
 
 Windows (Python 3.12, Node.js LTS and Git required):
 
 ```powershell
-git clone https://github.com/nickytuason1125/FirstCut.git
-cd FirstCut
+git clone https://github.com/nickytuason1125/Decisively.git
+cd Decisively
 .\Setup.bat
 ```
 
@@ -62,6 +63,12 @@ For a manual install, development workflow and build steps, see
 ```powershell
 python -m pytest tests -q
 ```
+
+## Naming note
+
+Decisively was previously called FirstCut and FrameGrade. Some internal identifiers
+(the `FIRSTCUT_*` environment variables, the `com.firstcut.app` bundle id and the API
+header) keep the old prefix so existing installs and scripts keep working.
 
 ## License
 

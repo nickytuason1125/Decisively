@@ -2652,7 +2652,7 @@ setCreativeDirectorNote('');
                 which tells someone staring at a stopped app precisely nothing. */}
             <p className="t-label !text-alarm-crit">Not connected</p>
             <p className="max-w-[38ch] text-center text-sm text-ink">
-              FirstCut can't reach its engine, so nothing can be graded yet.
+              Decisively can't reach its engine, so nothing can be graded yet.
             </p>
             <p className="max-w-[42ch] text-center text-xs text-ink-3">
               It usually means the engine is still starting. Give it a few seconds and retry —
@@ -2666,7 +2666,7 @@ setCreativeDirectorNote('');
         ) : (
           <>
             <div style={{ width:40, height:40, border:`3px solid ${T.raisedHover}`, borderTopColor:T.ink3, borderRadius:'var(--r-round)', animation:'spin .8s linear infinite' }}/>
-            <span style={{ fontSize:'var(--text-sm)', color:T.ink2, letterSpacing:'var(--track-body)' }}>Starting FirstCut…</span>
+            <span style={{ fontSize:'var(--text-sm)', color:T.ink2, letterSpacing:'var(--track-body)' }}>Starting Decisively…</span>
           </>
         )}
       </div>

@@ -1130,7 +1130,7 @@ async def _memory_error_handler(request, exc: MemoryError):
     print(f"[server] MemoryError serving {request.url.path} — returning clean 503", flush=True)
     return _JSONResp(
         status_code=503,
-        content={"error": "Out of memory. Close some apps (browser tabs are the usual cause) and try again — if this persists, restart FirstCut."},
+        content={"error": "Out of memory. Close some apps (browser tabs are the usual cause) and try again — if this persists, restart Decisively."},
     )
 
 class _LazyAnalyzer:

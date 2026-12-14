@@ -26,7 +26,7 @@ export function WelcomeStage({ catalogBanner, onOpenFolder, onResume, onStartFre
               className="text-md text-ink"
               style={{ fontFamily: 'var(--font-display)', fontWeight: 600, letterSpacing: 'var(--track-brand)' }}
             >
-              FirstCut
+              Decisively
             </span>
           </div>
 

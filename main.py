@@ -35,7 +35,7 @@ logger = logging.getLogger("main")
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(
-        description="FirstCut — Frontier 2026 Edition",
+        description="Decisively — Frontier 2026 Edition",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,
     )
@@ -96,7 +96,7 @@ def main() -> None:
     from __version__ import __version__ as _version
     import uvicorn
     logger.info(
-        f"Starting FirstCut v{_version}  host={args.host}  port={args.port}  "
+        f"Starting Decisively v{_version}  host={args.host}  port={args.port}  "
         f"force_frontier={args.force_frontier}"
     )
 
