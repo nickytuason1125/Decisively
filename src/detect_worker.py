@@ -51,11 +51,25 @@ def main() -> int:
         _wc.bump("worker.detect")
     except Exception:
         pass
-    import time as _time
     in_json, out_json = sys.argv[1], sys.argv[2]
     with open(in_json, encoding="utf-8") as f:
         slices = json.load(f)["slices"]
+    out = detect_slices(slices)
+    tmp = out_json + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"slices": out}, f, default=_json_default)
+    os.replace(tmp, out_json)
+    return 0
 
+
+def detect_slices(slices) -> list:
+    """Person detection + subject sharpness for each slice.
+
+    main() runs this in a throwaway subprocess (the laptop); the cloud worker
+    calls it in its own process (FIRSTCUT_RESIDENT_MODELS=1) so D-FINE stays
+    loaded between requests.
+    """
+    import time as _time
     # Same pre-warm as iqa_worker: cold imports from a fresh process can hit
     # WinError 6714 on Windows; retry them here in the main thread.
     for _mod in ("torch", "cv2", "fast_ingestion"):
@@ -83,12 +97,7 @@ def main() -> int:
               f"sharpness {_time.monotonic() - t1:.1f}s", flush=True)
         out.append({"paths": list(sl), "person_detected": person_detected,
                     "subject_bboxes": subject_bboxes, "subject_sharpness": sharp})
-
-    tmp = out_json + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({"slices": out}, f, default=_json_default)
-    os.replace(tmp, out_json)
-    return 0
+    return out
 
 
 if __name__ == "__main__":

@@ -15,6 +15,14 @@ All notable changes to FirstCut. Format: [Keep a Changelog](https://keepachangel
 - Opening a folder (or uploading a reference photo) wakes the cloud worker in the background
   (new `warm` endpoint, at most once per 4 minutes). Measured after a wake: 3-photo grade 27 s
   instead of 57 s cold; text search 1.5 s instead of 33 s.
+### Changed
+- Cloud worker keeps its detection and quality models loaded between requests
+  (`FIRSTCUT_RESIDENT_MODELS=1`, worker only; laptops still use throwaway subprocesses) and loads
+  every model before a new container takes its first request. 100 photos, measured from the
+  laptop: about 77 s → 18 s warm; grading on the worker 34 s → 12 s. Grades are identical: all
+  100 scores matched the old path to six decimals across three runs.
+
+### Added
 - Accuracy tooling: `scripts/cloud_vs_local.py` and `reports/cloud_accuracy_report.md` compare
   cloud grades, local grades and your stars.
 

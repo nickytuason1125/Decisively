@@ -91,6 +91,9 @@ _WORKER_ENV = {
     "SIGLIP_TIER": "high",
     "FIRSTCUT_DRAFT_DECODE": "1",
     "FIRSTCUT_NO_TORCH_COMPILE": "1",   # eager, like the laptop; compiling costs ~1 min per fresh process
+    # Keep D-FINE and TOPIQ loaded between requests instead of reloading them in
+    # throwaway subprocesses (a Windows-laptop guard). ~25 s of a 34 s warm grade.
+    "FIRSTCUT_RESIDENT_MODELS": "1",
     # Model weights live on the persistent volume.
     "TORCH_HOME": "/app/models/weight_cache/torch",
     "HF_HUB_CACHE": "/app/models/weight_cache/hf",   # the app treats weight_cache/hf AS the hub cache
@@ -110,6 +113,31 @@ def _apply_worker_env() -> None:
         os.environ.setdefault(k, v)
 
 
+def _warm_models() -> int:
+    """Load the encoder, detector and quality models by grading one throwaway
+    photo; return the milliseconds it took (-1 if it failed: the first real
+    grade then loads them instead, as before)."""
+    try:
+        import numpy as np
+        from PIL import Image
+        import grade_pipeline_v2 as gp
+        from siglip2_encoder import get_siglip2_encoder
+
+        t0 = time.perf_counter()
+        get_siglip2_encoder().encode_text(["a photograph"])
+        with tempfile.TemporaryDirectory(prefix="fc_warm_") as tmpdir:
+            rng = np.random.default_rng(0)
+            Image.fromarray(rng.integers(0, 255, (480, 640, 3), dtype=np.uint8)).save(
+                Path(tmpdir) / "warm.jpg", quality=85)
+            gp.run_v2(tmpdir, force_rescan=True)
+        ms = int((time.perf_counter() - t0) * 1000)
+        print(f"[worker] models warm in {ms / 1000:.1f} s", flush=True)
+        return ms
+    except Exception as exc:
+        print(f"[worker] warm-up failed ({exc}); the first grade will load the models", flush=True)
+        return -1
+
+
 @app.cls(
     image=image,
     gpu="L4",
@@ -127,6 +155,12 @@ class CloudGrader:
             sys.path.insert(0, "/app/src")
         _apply_worker_env()
         self._api_key = os.environ.get("FIRSTCUT_CLOUD_ENGINE_KEY", "").strip()
+        # Load every model BEFORE this container takes a request. Modal routes
+        # nothing to a container until enter() returns, so no grade ever lands
+        # on a half-loaded one. Measured 2026-12-15: a second container that
+        # Modal started during a cold request loaded its models on the next
+        # real grade, which took 67 s instead of 25 s.
+        self._warm_ms = _warm_models()
 
     def _authorize(self, auth_header: str) -> None:
         import hmac
@@ -235,26 +269,15 @@ class CloudGrader:
 
     @modal.fastapi_endpoint(method="POST")
     def warm(self, payload: dict[str, Any] | None = None, authorization: str = Header(default="")) -> dict[str, Any]:
-        """Load everything a grade needs, by grading one throwaway photo.
+        """Start a container (and with it, every model) ahead of the grade.
 
         The laptop calls this when photos are added, in the background, so the
-        real grade finds a running container. Key required: a stranger must not
+        real grade finds a running container. The models load in boot(); by
+        the time this runs they are ready. Key required: a stranger must not
         be able to start GPUs on the owner's account.
         """
-        import numpy as np
-        from PIL import Image
-        import grade_pipeline_v2 as gp
-        from siglip2_encoder import get_siglip2_encoder
-
         self._authorize(authorization)
-        t0 = time.perf_counter()
-        get_siglip2_encoder().encode_text(["a photograph"])
-        with tempfile.TemporaryDirectory(prefix="fc_warm_") as tmpdir:
-            rng = np.random.default_rng(0)
-            Image.fromarray(rng.integers(0, 255, (480, 640, 3), dtype=np.uint8)).save(
-                Path(tmpdir) / "warm.jpg", quality=85)
-            gp.run_v2(tmpdir, force_rescan=True)
-        return {"ok": True, "warm_ms": int((time.perf_counter() - t0) * 1000)}
+        return {"ok": True, "warm_ms": self._warm_ms}
 
     @modal.fastapi_endpoint(method="POST")
     def embed_text(self, payload: dict[str, Any], authorization: str = Header(default="")) -> dict[str, Any]:
@@ -363,7 +386,7 @@ def diag():
     timeout=900,
     volumes={"/app/models": model_volume},
 )
-def diagnose_pipeline(jpegs: list, runs: int = 2) -> str:
+def diagnose_pipeline(jpegs: list, runs: int = 2, resident: bool = True) -> str:
     """Run the real grade pipeline on the given JPEG previews; return timing, any
     traceback, and the encoder subprocess log (crash.log, minus RAM chatter).
         modal run cloud/modal_grader.py::diag_pipeline --n 4
@@ -373,21 +396,53 @@ def diagnose_pipeline(jpegs: list, runs: int = 2) -> str:
     import traceback
 
     _apply_worker_env()
+    os.environ["FIRSTCUT_RESIDENT_MODELS"] = "1" if resident else "0"
+    import json as _json
     import grade_pipeline_v2 as gp
+
+    import sys
+    import threading
 
     d = tempfile.mkdtemp(prefix="fc_diag_")
     for i, b in enumerate(jpegs):
         Path(d, f"{i:04d}.jpg").write_bytes(b)
     lines = []
-    for k in range(runs):               # run 2+ shows the WARM per-request cost
-        t0 = time.perf_counter()
-        try:
-            r = gp.run_v2(d, force_rescan=True)
-            lines.append(f"RUN {k + 1}: run_v2 OK in {time.perf_counter() - t0:.1f}s, graded {len(r.get('gallery') or [])}")
-        except BaseException:
-            lines.append(f"RUN {k + 1}: run_v2 FAILED after {time.perf_counter() - t0:.1f}s")
-            lines.append(traceback.format_exc()[-3000:])
-            break
+    # Timestamp every line written to stdout/stderr, subprocesses included (they
+    # inherit the file descriptors), so the per-stage cost is visible.
+    stamped: list = []
+    rfd, wfd = os.pipe()
+    saved = (os.dup(1), os.dup(2))
+    sys.stdout.flush(); sys.stderr.flush()
+    os.dup2(wfd, 1); os.dup2(wfd, 2)
+    t_base = [time.perf_counter()]
+
+    def _reader():
+        with os.fdopen(rfd, "r", errors="replace") as fh:
+            for ln in fh:
+                stamped.append(f"{time.perf_counter() - t_base[0]:7.2f}  {ln.rstrip()}")
+    th = threading.Thread(target=_reader, daemon=True); th.start()
+    try:
+        for k in range(runs):               # run 2+ shows the WARM per-request cost
+            print(f"=== RUN {k + 1} start", flush=True)
+            t0 = time.perf_counter()
+            t_base[0] = t0
+            try:
+                r = gp.run_v2(d, force_rescan=True)
+                lines.append(f"RUN {k + 1}: run_v2 OK in {time.perf_counter() - t0:.1f}s, graded {len(r.get('gallery') or [])}")
+                lines.append("SCORES " + _json.dumps({Path(g["path"]).name: [round(float(g.get("score", 0)), 6), g.get("grade")]
+                                                      for g in (r.get("gallery") or [])}, ensure_ascii=True))
+            except BaseException:
+                lines.append(f"RUN {k + 1}: run_v2 FAILED after {time.perf_counter() - t0:.1f}s")
+                lines.append(traceback.format_exc()[-3000:])
+                break
+            print(f"=== RUN {k + 1} end", flush=True)
+    finally:
+        sys.stdout.flush(); sys.stderr.flush()
+        os.dup2(saved[0], 1); os.dup2(saved[1], 2)
+        os.close(wfd)
+        th.join(timeout=10)
+    lines.append("--- timestamped log (seconds from run start) ---")
+    lines.extend(x for x in stamped if "[ram]" not in x)
     try:
         listing = sorted((f.name, f.stat().st_size) for f in Path("/app/cache").iterdir())
         lines.append("--- /app/cache after the runs ---")

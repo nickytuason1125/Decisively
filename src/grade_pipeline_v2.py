@@ -913,6 +913,68 @@ def _dedup_chunk_size(n: int) -> int:
 _IQA_WORKER = Path(__file__).resolve().parent / "iqa_worker.py"
 
 
+def _resident_models() -> bool:
+    """Cloud worker only (FIRSTCUT_RESIDENT_MODELS=1): run detection and quality
+    scoring in THIS process and keep their models loaded between grades.
+
+    The throwaway subprocesses above guard a Windows/WDDM crash and laptop RAM;
+    on the Linux GPU worker they only reloaded D-FINE and TOPIQ on every request
+    (measured 2026-12-15: ~25 s of a 34 s warm 100-photo grade). Same functions,
+    same inputs, same grades — only where they run changes.
+    """
+    return os.environ.get("FIRSTCUT_RESIDENT_MODELS", "").strip() == "1"
+
+
+def _release_iqa_after_run() -> None:
+    """Free the quality model after scoring, unless it is meant to stay resident."""
+    if _resident_models():
+        return
+    try:
+        from vision_grading_heads import release_iqa_models as _rel_iqa
+        _rel_iqa()
+    except Exception as _e_rel:
+        print(f"[v2] IQA singleton release skipped: {_e_rel}")
+
+
+class _InProcessPhaseA:
+    """Phase A in a thread of this process, shaped like the Popen it replaces
+    (wait / poll / kill), so _phase_a_collect stays one code path."""
+
+    def __init__(self, slices: list, out_json: str):
+        import threading as _th
+        self._rc = None
+        self._done = _th.Event()
+        self._t = _th.Thread(target=self._run, args=(slices, out_json),
+                             name="phase-a-resident", daemon=True)
+        self._t.start()
+
+    def _run(self, slices, out_json) -> None:
+        import json as _json
+        try:
+            import detect_worker as _dw
+            out = _dw.detect_slices(slices)
+            tmp = out_json + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as _f:
+                _json.dump({"slices": out}, _f, default=_dw._json_default)
+            os.replace(tmp, out_json)
+            self._rc = 0
+        except Exception as _e:
+            print(f"[v2] phase A (resident) failed: {_e}", flush=True)
+            self._rc = 1
+        finally:
+            self._done.set()
+
+    def wait(self, timeout=None):
+        self._done.wait(timeout)
+        return self._rc
+
+    def poll(self):
+        return self._rc if self._done.is_set() else None
+
+    def kill(self) -> None:
+        pass   # a thread cannot be killed; it finishes and its output is ignored
+
+
 def _iqa_slice_size() -> int:
     """IQA slice size — ONE definition, shared by _iqa_resumable and phase A
     so both cut the photo list identically."""
@@ -962,6 +1024,12 @@ def _phase_a_start(planned_paths: list) -> None:
     out_json = in_json + ".out.json"
     with open(in_json, "w", encoding="utf-8") as _f:
         _json.dump({"slices": _planned_iqa_slices(planned_paths)}, _f)
+    if _resident_models():
+        _PHASE_A.update({"proc": _InProcessPhaseA(_planned_iqa_slices(planned_paths), out_json),
+                         "in": in_json, "out": out_json})
+        print(f"[v2] phase A: detection + sharpness running alongside the encode "
+              f"({len(planned_paths)} photos, resident)", flush=True)
+        return
     env = dict(os.environ); env.setdefault("PYTHONIOENCODING", "utf-8")
     _log = open(_root / "crash.log", "a", encoding="utf-8", errors="replace")
     try:
@@ -1040,6 +1108,36 @@ def _iqa_via_subprocess(
     caller can degrade cleanly (never a hard worker crash)."""
     import sys as _sys, json as _json, tempfile as _tf, subprocess as _sp, time as _time
     import win_job as _wj
+    if _resident_models():
+        import iqa_worker as _iw
+        _ce = list(comp_eligible_paths or [])
+        print(f"[v2] IQA: scoring {len(image_paths)} images (resident models)", flush=True)
+        _q, _pl = _iw.score(
+            image_paths      = list(image_paths),
+            image_embeddings = np.asarray(image_embeddings, dtype=np.float32),
+            clip_scores      = np.asarray(clip_scores, dtype=np.float32),
+            prompt_embedding = (np.asarray(prompt_embedding, dtype=np.float32)
+                                if prompt_embedding is not None else None),
+            genre_ref_embs   = (np.asarray(genre_ref_embs, dtype=np.float32)
+                                if genre_ref_embs is not None else None),
+            lum_stats        = [tuple(t) for t in lum_stats] if lum_stats else None,
+            comp_eligible    = set(_ce) if _ce else None,
+            vlm_breakdowns   = vlm_breakdowns or None,
+            precomputed      = _phase_a_lookup(image_paths),
+        )
+        # Round-trip through JSON like the subprocess output, so the pipeline
+        # sees exactly the types it always has (lists, str keys, python floats).
+        _pl = _json.loads(_json.dumps(_pl, default=lambda o: o.item() if hasattr(o, "item") else
+                                      (list(o) if isinstance(o, (set, tuple, np.ndarray)) else str(o))))
+        return {
+            "quality": _q, "tech": _q, "aesthetic": _q,
+            "breakdowns":            _pl.get("breakdowns", []),
+            "composition_overrides": _pl.get("composition_overrides", {}),
+            "chiaroscuro_flags":     _pl.get("chiaroscuro_flags", {}),
+            "person_detected":       _pl.get("person_detected", {}),
+            "subject_bboxes":        _pl.get("subject_bboxes", {}),
+            "subject_sharpness":     _pl.get("subject_sharpness", {}),
+        }
     _root = Path(__file__).resolve().parent.parent
     _crash_log = _root / "crash.log"
     _fd, in_json = _tf.mkstemp(suffix=".iqa.json"); os.close(_fd)
@@ -3108,11 +3206,7 @@ def run_v2(
                     per_photo_breakdowns[idx]["Composition"] = composition_overrides[_opath]
 
             _p(0.84, "Quality scoring complete…")
-            try:
-                from vision_grading_heads import release_iqa_models as _rel_iqa
-                _rel_iqa()
-            except Exception as _e_rel:
-                print(f"[v2] IQA singleton release skipped: {_e_rel}")
+            _release_iqa_after_run()
             _vram_clear()
             print(f"[v2] IQA heads: {len(_full_idx)} photos scored "
                   f"(early-exit currently inert — {len(_ee_skip)} were eligible to skip but ran anyway)")

@@ -22,19 +22,47 @@ your strongest shots, all on your own machine. It works for any kind of photogra
 - **Tells you when it loses its engine.** A banner appears if the local backend stops
   answering, and clears itself when it reconnects.
 
+## Speed
+
+With the cloud engine on, grading happens on a rented GPU in the cloud. Your computer only
+makes small previews and uploads them, so no AI model loads on it. Measured 2026-12-15 from a
+Windows laptop (16 GB RAM) on a home internet connection:
+
+| Job | Time | Laptop memory |
+|---|---|---|
+| 895 photos (616 RAW), cloud worker running | 100 s (1.9 min per 1,000) | 0.3 GB |
+| 100 photos, cloud worker running | 18–29 s | 0.1 GB |
+| 100 photos, cloud worker asleep (cold start) | 63 s | 0.1 GB |
+
+The worker sleeps after 5 idle minutes. Opening a folder wakes it in the background, so the cold
+start is usually over before you press Grade.
+
+### Compared with other culling apps
+
+Time per 1,000 photos. The other apps' figures are their makers' or rivals' published numbers,
+on different photos and machines, not measured by us. Treat them as a rough guide.
+
+| App | Time per 1,000 photos | Where the grading runs | Source |
+|---|---|---|---|
+| **Decisively** | **1.9 min** (measured, 895 photos) | cloud | this repository |
+| Imagen | 2.5 min (claimed) | cloud | [Imagen blog](https://imagen-ai.com/valuable-tips/best-ai-photo-culling-tools-photographers/) |
+| FilterPixel | 3–8 min (claimed) | cloud | [FilterPixel](https://filterpixel.com/best-ai-photo-culling-software) |
+| Aftershoot | ~9–10 min on a MacBook Pro M3 | your computer | [FilterPixel's test](https://filterpixel.com/filterpixel-vs-aftershoot) |
+| Narrative Select | ~18 min on a MacBook Pro M3 | your computer | [FilterPixel's test](https://filterpixel.com/filterpixel-vs-narrative-select) |
+
 ## Reliability
 
-Measured on a Windows laptop with 16 GB RAM, using the repository's own scripts
-(`scripts/reliability_check.py`, `scripts/benchmark.py`):
+Measured with the repository's own scripts (`scripts/reliability_check.py`) on the local
+pipeline:
 
 | Check | Result |
 |---|---|
-| Automated test suite | 1107 passed, 13 skipped |
+| Automated test suite | 1188 passed, 13 skipped |
 | Reliability check (real pipeline, no mocks) | 11 / 11 passed |
 | Repeat-run score drift | 0 |
 | Corrupt file among good ones | skipped, run completes |
 | Empty folder | finishes cleanly |
-| Scan-mode cull, 100 photos | 36.9 s, 2.1 GB peak RAM |
+| Faster cloud worker vs. the previous one, same 100 photos | identical grades (all 100 scores) |
 
 ## Architecture
 
