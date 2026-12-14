@@ -2,6 +2,7 @@ import { memo, useEffect, useRef, useState } from 'react';
 import { CheckSquare, Copy, Flag, Layers, RefreshCw } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { AnnotatedMark } from '../ui/GradeRule';
+import { sheetMark, frameNumber } from '../../lib/sheetMarks';
 import { T, gradeRule, gradeBadge, gradeKey, gradeLabel, formatScore } from '../../theme/tokens';
 import { cn } from '../../lib/cn';
 import { Thumb } from '../photo/Thumb';
@@ -164,7 +165,7 @@ export function GridView({
   /* Row windowing: only the visible sheet rows (±3) exist in the DOM. rowExtra
    * = rule (2) + label strip (20) + row gap (12). */
   const [density, setDensity] = useState(220);
-  const wg = useWindowedGrid({ itemCount: photos.length, minColWidth: density, gap: 12, rowExtra: 34 });
+  const wg = useWindowedGrid({ itemCount: photos.length, minColWidth: density, gap: 8, rowExtra: 30 });
   return (
     <div style={{ flex:1, display:'flex', flexDirection:'column', overflow:'hidden', position:'relative' }}>
       {/* One quiet toolbar row: selection, density, dupes, ambient status and
@@ -236,11 +237,12 @@ export function GridView({
        * fixed height so filenames, stars and scores align into columns down the
        * sheet. */}
       <div ref={wg.ref} onScroll={wg.onScroll} className="flex-1 overflow-auto bg-ground px-4 py-3">
-        <div className="grid mx-auto gap-3"
-          style={{ gridTemplateColumns: `repeat(${wg.cols}, minmax(0, 1fr))`,
+        <div className="grid mx-auto"
+          style={{ gap: 'var(--sheet-gap)', gridTemplateColumns: `repeat(${wg.cols}, minmax(0, 1fr))`,
                    maxWidth: wg.cols * 440,
                    paddingTop: wg.padTop, paddingBottom: wg.padBottom }}>
-          {photos.slice(wg.first, wg.last).map(p => {
+          {photos.slice(wg.first, wg.last).map((p, i) => {
+            const mark      = sheetMark(p.stars);
             const isChecked = selectedIds.has(p.id);
             const isUsed    = usedPaths.has(p.path);
             const isCurrent = p.id === selId && !selectMode;
@@ -280,6 +282,13 @@ export function GridView({
                       isWeak && 'opacity-reject',
                       selectMode && !isChecked && 'opacity-reject',
                     )}/>
+                  {/* Contact-sheet furniture: the frame number (edge print) and,
+                      only where the photographer starred, his grease-pencil
+                      mark. Siblings of the Thumb, so Weak's fade never
+                      weakens a cross. All decorative — the cell's aria-label
+                      already states grade and stars. */}
+                  <span aria-hidden className="sheet-no">{frameNumber(wg.first + i)}</span>
+                  {mark && <span aria-hidden className={mark === 'keep' ? 'sheet-mark-keep' : 'sheet-mark-reject'}/>}
                   {/* The machine's verdict as a glass chip — top-left. Strong
                       speaks in the machine voice; Weak keeps the alarm
                       register; Mid stays silent. Enters on the spring.

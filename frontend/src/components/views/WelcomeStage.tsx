@@ -13,7 +13,7 @@ export function WelcomeStage({ catalogBanner, onOpenFolder, onResume, onStartFre
   const [confirmFresh, setConfirmFresh] = useState(false);
 
   return (
-    <div className="flex w-full items-center justify-center bg-ground px-4">
+    <div className="flex h-full w-full items-center justify-center bg-ground px-4">
       <div
         className="w-full overflow-hidden rounded-md border border-line bg-surface"
         style={{ maxWidth: 'var(--w-stage)' }}

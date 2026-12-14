@@ -196,7 +196,7 @@ creativeVerdict: string | null; creativeJudgeMeta: any;
                 </p>
               </div>
 
-              <div className="flex flex-col gap-6 overflow-y-auto px-4 py-4"
+              <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-4 py-4"
                 style={sortedPhotos.length > 0 ? { flex:'0 1 auto', minHeight:0 } : undefined}>
 
                 <Field label="Mood / story brief">
@@ -461,7 +461,7 @@ creativeVerdict: string | null; creativeJudgeMeta: any;
                   mount one eager <img> per library photo (21,416 on the live
                   catalog). Now only the visible rows exist. */}
               {sortedPhotos.length > 0 && (
-                <div id="anchor-picker" className="flex min-h-0 flex-1 flex-col overflow-hidden px-4 pb-3">
+                <div id="anchor-picker" className="flex min-h-0 flex-col overflow-hidden px-4 pb-3" style={{ flex: '0 1 28%', minHeight: 140 }}>
                   <p className="mb-2 shrink-0 truncate text-xs text-ink-3" title={`${sortedPhotos.length} photos · sorted by grade · click a photo to set it as the anchor`}>
                     <span className="t-num">{sortedPhotos.length.toLocaleString()}</span> photos · click to pin anchor
                   </p>
