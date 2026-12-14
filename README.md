@@ -72,5 +72,9 @@ header) keep the old prefix so existing installs and scripts keep working.
 
 ## License
 
-See [LICENSE](LICENSE). Third-party components are listed in
+Source-available under the [Business Source License 1.1](LICENSE). You may read,
+change and use it, including to cull your own photos for paid work. You may not
+offer it as a hosted service or sell a competing product. Each version becomes
+Apache 2.0 four years after release (2030-12-15 for this one).
+Third-party components are listed in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
