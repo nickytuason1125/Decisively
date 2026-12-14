@@ -1,0 +1,16 @@
+Copyright (c) 2026 Nicky Tuason. All rights reserved.
+
+FirstCut (formerly FrameGrade / Street Story Curator), including its source
+code, models, trained weights, calibration data, documentation and the
+photographs in this repository, is proprietary and confidential.
+
+No license is granted. You may not use, copy, modify, merge, publish,
+distribute, sublicense, sell, train machine-learning models on, or create
+derivative works from any part of this software or its contents, in whole or
+in part, without prior written permission from the copyright holder.
+
+Access to this repository, or possession of a copy, does not grant any of
+these rights. Unauthorized use may violate copyright law.
+
+Third-party components remain under their own licenses; see
+THIRD_PARTY_NOTICES.md.

@@ -1,0 +1,260 @@
+/* ─────────────────────────────────────────────────────────────────────────────
+ * FirstCut design tokens — THE single source of truth.
+ *
+ * This file is the ONLY place in the frontend permitted to contain a raw hex
+ * colour or a raw px size. `npm run lint:tokens` fails the build on any hex or
+ * bare `fontSize:` found elsewhere in src/. That guard is the point: the UI got
+ * to 539 inline style blocks, 15 font sizes, 13 border radii and 41 stray hex
+ * colours by accretion, and only a mechanical check keeps it from drifting back.
+ *
+ * The governing rule, which every value below obeys:
+ *
+ *     Chrome and text are dead neutral. Machine judgements are cold or absent.
+ *     Warm colour appears ONLY where the photographer put it.
+ *
+ * Two consequences worth stating, because they look like mistakes otherwise:
+ *
+ * 1. Chrome and ink are strictly R=G=B. A warm surround shifts perception of a
+ *    neutral frame toward cool (chromatic adaptation). In a tool whose whole job
+ *    is judging light, warm chrome is a defect, not a mood.
+ * 2. --mark is reserved for the user's own judgements — his stars, his selects.
+ *    It must NEVER appear on a focus ring, an active tab, a primary button or a
+ *    progress fill. Interactivity is carried by luminance steps instead. If more
+ *    than about four elements on screen are warm, the reservation has leaked.
+ * ────────────────────────────────────────────────────────────────────────────*/
+
+:root {
+  /* ── Ground: dead neutral. Any hue here contaminates the read of a photo. ──
+   * Cockpit pass: the ramp is re-stepped for SEPARATION rather than softness.
+   * Ground drops to near-black so every panel above it reads as a distinct
+   * plane, and --line comes back up to a hairline you can actually see. The
+   * previous pass softened both, which is the correct move for chrome that
+   * floats over artwork and the wrong one for a dense keyboard tool: here the
+   * edges ARE the information architecture. Still strictly R=G=B. */
+  --well:         #101113;  /* loupe stage, image backdrop                     */
+  --ground:       #16171a;  /* calibrated studio charcoal — easy on the eyes   */
+  --surface:      #1e2024;  /* clearly separated panels, header, modals        */
+  --raised:       #272a30;  /* tactile controls, inputs, chips                 */
+  --raised-hover: #32363e;  /* clear hover feedback                            */
+  --line:         #30343c;  /* crisp, easy-to-see structural dividers          */
+  --line-strong:  #464b56;  /* distinct panel edges & active control borders   */
+
+  /* Chrome that floats ABOVE artwork (loupe overlays, floating selection bar).
+   * Translucent matte surface; permanent chrome stays opaque and flat. */
+  --glass:        rgb(30 32 36 / .88);
+
+  /* Dialog scrim. A ground wash at 88%, not a backdrop blur: blurring a
+   * screenful of decoded photographs is expensive, and it smears the very
+   * images the dialog is usually describing. */
+  --scrim: #0b0b0be0;
+
+  /* Loupe surround — user-toggleable. The ONLY place the ISO mid-grey argument
+   * applies, because it is the only place tonal judgement actually happens. */
+  --surround-dark:  #080808;
+  --surround-grey:  #6e6e6e;
+  --surround-light: #e0e0e0;
+
+  /* ── Ink: neutral, never warm. Contrast ratios are against --ground.
+   * 2026 premium pass: primary ink lifted to #f5f5f5 and the secondary step
+   * to #b4b4b4 so body text reads crisper on the deepened ground; --ink-3
+   * rose to 4.1:1 so section eyebrows survive the darker surfaces.
+   * Hue untouched. ── */
+  --ink:   #f8f9fa;  /* 15.2:1 — crisp primary text, no harsh halation       */
+  --ink-2: #d4d8de;  /* 10.6:1 — effortless body & label legibility          */
+  --ink-3: #a6adb8;  /*  6.6:1 — readable captions, EXIF, and eyebrows       */
+  --ink-4: #6c7380;  /*  clear icons & disabled glyphs                       */
+
+  /* ── Machine judgement: clean optical patina, or silent. ── */
+  --grade-strong:  #4ecdc4;  /* crisp studio mint-patina — pops cleanly on
+                                charcoal without harsh neon glare.             */
+  --grade-weak:    #6c7380;  /* dim neutral rule                               */
+  --grade-pending: #3c414b;  /* hatch in the score slot — distinct from Mid    */
+  --dim-reject:    0.55;     /* image opacity for Weak cells                   */
+  --rule:          2px;      /* the underscore beneath each frame              */
+
+  /* ── Focus-map scale ──────────────────────────────────────────────────────
+   * These QUOTE the lookup table in src/pipeline/heatmaps.py — red at low
+   * Laplacian variance (blurred), green at high (sharp) — they do not choose
+   * it. They are the only saturated hues in the app, and they earn that by
+   * being a measurement's legend rather than decoration: if that LUT changes,
+   * these change with it or the legend starts lying. */
+  --heat-blur:  #ff0000;
+  --heat-mid:   #ffff00;
+  --heat-sharp: #00ff00;
+
+  /* ── Alarm. Status chrome (RAM, GPU, grader mode) renders neutral by default
+   * and reaches for these ONLY when the user actually needs to act. "Everything
+   * is fine" is expressed as silence, not as a green badge — so any colour in
+   * the status area means something is wrong. Kept out of the general palette
+   * on purpose: these and --mark are the only non-neutral chrome that exists. */
+  --alarm-warn: #e5a54b;  /* tight — legible warm amber on charcoal            */
+  --alarm-crit: #e86350;  /* critical — clear coral-red on charcoal            */
+
+  /* ── The photographer's mark: the ONLY warm colour in the application. ── */
+  --mark:     #f07148;    /* crisp vermilion grease pencil — stars & selects   */
+  --mark-ink: #ff9c7a;    /* high-legibility mark text on dark surfaces        */
+  --mark-dim: #f0714824;  /* 14% tint on a cell he marked. Never on chrome.    */
+
+  /* ── Focus: neutral, because the accent is reserved. Two rings so it stays
+   * visible over a photograph as well as over chrome. ── */
+  --focus:       #ededed;
+  --focus-inset: #0b0b0b;
+
+  /* ── Type. Two clean, high-legibility voices: Geist Variable for all UI &
+   * headings (tall x-height, effortless scanning) and Geist Mono for tabular
+   * numbers. Dropping Space Grotesk also trims ~48 KB of webfont payload. ── */
+  --font-sans: 'Geist Variable', 'Geist', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-display: 'Geist Variable', 'Geist', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-mono: 'Geist Mono Variable', 'Geist Mono', ui-monospace, monospace;
+
+  --text-xs: 12px;  /* frame numbers, EXIF keys, eyebrows                      */
+  --text-sm: 14px;  /* THE workhorse — body, labels, most UI                   */
+  --text-md: 16px;  /* panel headings, verdict text                            */
+  --text-lg: 22px;  /* section titles                                          */
+  --text-xl: 30px;  /* the score, in the loupe. Only there.                    */
+
+  --leading-none:    1;     /* single-line: the score, glyph buttons          */
+  --leading-body:    1.5;   /* UI text: labels, rows, helper lines            */
+  --leading-prose:   1.65;  /* paragraphs you read: critique, narrative, notes */
+  --leading-display: 1.15;
+
+  /* ── Geometry. A cell stays square — a contact sheet has square corners.
+   * Controls and dialogs carry the modern radii: 3px reads machined rather
+   * than default-browser, 8px gives dialogs and pills their soft edge. ── */
+  --r-sm: 4px;  /* default: inputs, buttons, chips                             */
+
+  /* The contact-sheet cell, and ONLY that. Split out from --r-sm because the
+   * two want opposite things: controls read machined at 4px, while a contact
+   * sheet has square corners. */
+  --r-cell: 2px;
+  --r-md: 6px;  /* modals, popovers                                            */
+  --r-lg: 8px;  /* cards, floating overlays                                    */
+  --r-xl: 12px; /* hero surfaces                                               */
+
+  /* Not a third step — a shape. Dots, spinners and avatars are circles, and a
+   * circle is 50% rather than a large radius. Named so the guard can tell the
+   * difference between "a circle" and "someone invented rounded-14px". */
+  --r-round: 50%;
+
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-12: 48px;
+
+  /* ── Named layout sizes. Distinct from the spacing rhythm above: these are
+   * structural dimensions, and giving them names stops w-72 / h-16 style
+   * magic numbers creeping back into the markup. ── */
+  --w-panel: 288px;    /* creative config column */
+  --w-heat-scale: 96px; /* focus-map legend gradient bar */
+  --w-sidebar: 144px;  /* folder-browser quick access */
+  --w-stage: 460px;    /* centred stage panel: empty state, import */
+  --w-hero: 640px;     /* welcome hero: brand moment on the empty stage */
+  --h-thumb: 64px;     /* browser image preview row                   */
+  --h-toolbar: 36px;   /* floating header pill — one step above h-8 chrome */
+  --h-rule: 2px;       /* machine verdict rule / hover score bar       */
+  --h-palette: 384px;  /* command palette list viewport                */
+
+  /* ── The command surface. ──────────────────────────────────────────────────
+   * The palette stopped being a convenience and became the primary control
+   * surface, so it is sized like one: a 560px sheet, not a 288px dropdown
+   * borrowed from the side panel's width. Rows and the query field get named
+   * heights because a keyboard-first list has to hold a steady rhythm while
+   * results filter underneath the cursor. */
+  --w-palette: 560px;  /* the command sheet itself                     */
+  --h-field: 48px;     /* the query field — a real input, not a chip   */
+  --h-row: 36px;       /* one command row                              */
+  --w-kbd: 18px;       /* minimum key-cap width, so "G" and "esc" align*/
+
+  /* ── Switch: the on/off control. Replaces native checkboxes, which render
+   * the OS's blue tick inside a neutral dark UI. ── */
+  --w-switch: 30px;
+  --h-switch: 18px;
+  --switch-knob: 12px;
+
+  /* ── Machine voice: calm optical patina (Impeccable register). ──
+   * Neutral-chrome rule stands — the photograph is the colour on screen.
+   * Patina carries AI output (grade rules, score bars, command palette) without
+   * the neon cyan AI-SaaS tell. */
+  --ai:     #4ecdc4;                 /* crisp studio mint-patina               */
+  --ai-dim: rgb(78 205 196 / .16);   /* tint fills, chip washes                */
+  --ai-ink: #081e1c;                 /* text ON an --ai fill                   */
+
+  /* ── Motion: one curve, two durations — plus a spring for entrances. ──
+   * --ease is the workhorse (hover, panels); --spring overshoots slightly
+   * and is reserved for things that APPEAR as a result of a decision
+   * (chips, popovers, palette rows). Never use it for continuous state. */
+  --ease: cubic-bezier(.2, 0, 0, 1);
+  --t-fast: 120ms;  /* hover, focus, press                                     */
+  --t-slow: 220ms;  /* panel open, grid → loupe                                */
+  --spring: cubic-bezier(.3, 1.4, .4, 1);
+  --t-spring: 380ms;
+
+  /* ── Display type ─────────────────────────────────────────────────────── */
+  --text-2xl: 40px;      /* hero moments: empty-state numbers, verdict page   */
+  --leading-display: 1.05;
+  --track-tight: -0.02em; /* large text only — optical correction, not style  */
+  --track-brand: -.01em;  /* wordmark only — Space Grotesk 650 runs loose small */
+  --track-label: .1em;    /* uppercase micro-labels                            */
+  /* Sentence-case small text — mono aspect keys, status lines, footers. A hair
+   * of tracking keeps 12px mono legible without the shout of a label. This was
+   * .02em and .03em and .05em at three different call sites, all meaning this. */
+  --track-body: .02em;
+
+  /* ── Elevation: layered, hueless, soft. Three steps because depth needs
+   *   at least three readable distances (chrome / popover / dialog). Pure
+   *   black only — a coloured shadow violates the neutral-chrome rule.
+   *   Premium pass: longer falloffs so surfaces float instead of sitting in
+   *   a hole; the top-light edge keeps panels from melting into the ground. */
+  --shadow-1: 0 1px 2px rgb(0 0 0 / .40);
+  --shadow-2: 0 3px 10px rgb(0 0 0 / .38), 0 1px 3px rgb(0 0 0 / .32);
+  --shadow-3: 0 18px 56px rgb(0 0 0 / .52), 0 6px 16px rgb(0 0 0 / .40),
+              0 0 0 1px rgb(255 255 255 / .05);  /* hairline top-light edge   */
+}
+
+/* ── Type roles ──────────────────────────────────────────────────────────────
+ * Labels are Geist at 600, uppercase, tracked +.08em — no second family
+ * needed. Numbers go to Geist Mono via .t-num. */
+
+.t-label {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  font-size: var(--text-xs);
+  color: var(--ink-3);
+}
+
+.t-body {
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+}
+
+/* Every number in the app: scores, EXIF, counts, frame IDs. Tabular figures so
+ * score columns actually align, slashed zero so 0 and O never trade places in
+ * a filename or an ISO value. */
+.t-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'zero' 1;
+}
+
+/* ── Motion policy ───────────────────────────────────────────────────────────
+ * Never transition a property on an element containing a photograph except
+ * opacity and transform — anything else forces layout or repaint on a large
+ * decoded image and drops frames while scrubbing the filmstrip. */
+
+@media (prefers-reduced-motion: reduce) {
+  /* Keep opacity fades (they carry the Weak/reject meaning) and drop every
+   * transform, including the grid → loupe scale. */
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-property: opacity !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

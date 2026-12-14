@@ -1,0 +1,204 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Design tokens and the reduced-motion policy live in src/theme/tokens.css,
+ * imported ahead of this file in main.tsx. Nothing below may introduce a raw
+ * hex or px value — `npm run lint:tokens` enforces that. */
+
+body {
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Text selection is part of chrome: inverted ink, no accent bleed. */
+::selection { background: var(--ink); color: var(--well); }
+input, textarea { caret-color: var(--ink); }
+
+/* Elevation utilities — consume the token ramp; shadow-lg etc. stay unused.
+   Declared in @layer utilities so Tailwind grants variant support
+   (hover:elev-1 etc.). */
+@layer utilities {
+  .elev-1 { box-shadow: var(--shadow-1); }
+  .elev-2 { box-shadow: var(--shadow-2); }
+  .elev-3 { box-shadow: var(--shadow-3); }
+}
+
+/* Floating overlay surface — only for elements floating over artwork. */
+.glass {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+/* Disabled controls never light up on hover (Gallery Culling / Impeccable craft floor). */
+button:disabled {
+  pointer-events: none;
+}
+
+/* Display role — for the few large numbers/titles the app has. Optical
+ * tracking tightens as size grows; this is correction, not styling. */
+.t-display {
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  line-height: var(--leading-display);
+  letter-spacing: var(--track-tight);
+  font-weight: 600;
+}
+
+/* Keyboard focus is neutral, never the accent — the warm mark colour is
+ * reserved for the photographer's own judgements. Two rings so the indicator
+ * survives on chrome AND on top of a photograph, where a single light ring
+ * would vanish against a blown highlight. */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 1px var(--focus-inset);
+}
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Keyframes are declared HERE, not only in tailwind.config.js.
+ *
+ * Tailwind emits a @keyframes block only when the matching `animate-*` utility
+ * appears in the source. Anything driven by an inline `animation: spin …` is
+ * invisible to that scan, so moving these into the config silently deleted
+ * them: 11 spinners and every skeleton placeholder stopped moving while still
+ * looking correct in the code. Declaring them in plain CSS makes emission
+ * unconditional. */
+@keyframes spin     { to { transform: rotate(360deg) } }
+@keyframes shimmer  { 0% { background-position: 200% 0 } 100% { background-position: -200% 0 } }
+@keyframes slideUp  { from { opacity: 0; transform: translateY(7px) } to { opacity: 1; transform: translateY(0) } }
+@keyframes fadeIn   { from { opacity: 0 } to { opacity: 1 } }
+@keyframes sweep    { from { left: -45%; width: 45% } to { left: 110%; width: 45% } }
+
+/* Dialog entrance: rise + settle, driven by the shared ease. Declared here so
+ * emission is unconditional (see the Tailwind keyframes note above). */
+@keyframes dialogIn {
+  from { opacity: 0; transform: translateY(6px) scale(.985) }
+  to   { opacity: 1; transform: translateY(0)   scale(1) }
+}
+
+/* Spring entrances — 2026 motion pass. These run ONLY on elements that appear
+   as the result of a decision (grade chips, score bars, palette rows), driven
+   by --spring so the overshoot reads as "landing", not "bouncing". Declared
+   here, not in tailwind.config.js, so emission is unconditional (see the
+   keyframes note above). */
+@keyframes chipIn {
+  from { opacity: 0; transform: translateY(4px) scale(.85) }
+  to   { opacity: 1; transform: translateY(0)   scale(1) }
+}
+@keyframes popIn {
+  from { opacity: 0; transform: scale(.92) }
+  to   { opacity: 1; transform: scale(1) }
+}
+@keyframes paletteIn {
+  from { opacity: 0; transform: translateY(-10px) scale(.97) }
+  to   { opacity: 1; transform: translateY(0)     scale(1) }
+}
+
+/* Grid → loupe morph: the View Transitions API animates what CSS transitions
+   cannot (an element moving between layout parents). Browsers without support
+   fall through to the existing --t-slow cross-fade — progressive enhancement
+   in the literal sense. */
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: var(--t-slow);
+    animation-timing-function: var(--ease);
+  }
+}
+
+
+@layer utilities {
+  .scrollbar-hide::-webkit-scrollbar { display: none; }
+  .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+
+  .skeleton {
+    background: linear-gradient(90deg,
+      var(--surface) 25%, var(--raised) 50%, var(--surface) 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.5s linear infinite;
+  }
+
+  /* Pending frames: visibly distinct from Mid, which is also unmarked. Without
+   * this, "the model hasn't seen this yet" and "the model shrugged" render
+   * identically in the grid. */
+  .hatch-pending {
+    background-image: repeating-linear-gradient(
+      45deg,
+      var(--grade-pending) 0 2px,
+      transparent 2px 5px
+    );
+  }
+}
+
+/* Scrollbars: quiet 6px studio track (Gallery Culling discipline). */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+*::-webkit-scrollbar { width: 6px; height: 6px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border-radius: var(--r-sm);
+}
+*::-webkit-scrollbar-thumb:hover { background: var(--ink-4); }
+
+/* Range input, styled to the token scale (24px hit area per WCAG 2.5.8). */
+.range-token {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 24px;
+  background: transparent;
+  cursor: pointer;
+}
+.range-token::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: var(--r-sm);
+  background: var(--line-strong);
+}
+.range-token::-moz-range-track {
+  height: 4px;
+  border-radius: var(--r-sm);
+  background: var(--line-strong);
+}
+.range-token::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  margin-top: -5px;                 /* centre a 14px thumb on a 4px track */
+  height: 14px;
+  width: 14px;
+  border-radius: 50%;
+  background: var(--ink-2);
+  border: 1px solid var(--line-strong);
+  transition: background-color 120ms ease, transform 120ms ease;
+}
+.range-token::-moz-range-thumb {
+  height: 14px;
+  width: 14px;
+  border-radius: 50%;
+  background: var(--ink-2);
+  border: 1px solid var(--line-strong);
+}
+.range-token:hover::-webkit-slider-thumb { background: var(--ink); }
+.range-token:hover::-moz-range-thumb     { background: var(--ink); }
+/* Focus indicator: the outline is suppressed on the input itself (browsers
+ * draw it clipped inside the track) but re-expressed as a high-contrast ring
+ * on the thumb — scale alone failed WCAG 2.4.7 / 1.4.11. */
+.range-token:focus-visible { outline: none; }
+.range-token:focus-visible::-webkit-slider-thumb {
+  transform: scale(1.15);
+  box-shadow: 0 0 0 3px var(--focus);
+}
+.range-token:focus-visible::-moz-range-thumb {
+  transform: scale(1.15);
+  box-shadow: 0 0 0 3px var(--focus);
+}
