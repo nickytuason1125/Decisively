@@ -38,7 +38,7 @@ pywin32==312; sys_platform == "win32"   # Job Objects (src/win_job.py) tie subpr
 
 # ── Vector store + sequencer ──────────────────────────────────────────────────
 lancedb==0.30.2
-pyarrow==24.0.0                    # transitive via lancedb, but pinned deliberately:
+pyarrow==26.0.1                    # transitive via lancedb, but pinned deliberately:
                                    #   lance_store.warm_native() imports it eagerly
                                    #   before any CUDA subprocess starts, or the grade
                                    #   dies 0xC0000005 with no traceback.
