@@ -837,6 +837,66 @@ def _bg_model_prefetch():
         print(f"⚠️  Pipeline warmup error: {exc}")
 
 
+def _preopen_lancedb() -> None:
+    """Open the photo database at startup so the first grade doesn't pay for it.
+
+    Must never lose the library. Measured 2026-12-15: two failed starts in a row
+    destroyed one — the first moved it to lance.db.quarantine, the second
+    deleted that quarantine before moving the new, empty database over it.
+    Now: a library that fails to import or memory running out leaves the
+    database alone (neither is corruption), and a quarantine is never deleted —
+    each one gets its own name."""
+    try:
+        import lance_store as _ls
+    except Exception as _e_ldb:
+        print(f"[server] LanceDB pre-load warning: {_e_ldb}")
+        return
+    try:
+        _ls._open_table()
+        print("[server] LanceDB table pre-opened OK")
+    except MemoryError:
+        # The MACHINE out of memory (measured 2026-09-07, inside the lance
+        # import), not a corrupt database. The next open finds it untouched.
+        print("[server] LanceDB pre-open deferred — out of memory (database NOT touched)")
+    except ImportError as _e_imp:
+        print(f"[server] LanceDB pre-open skipped — a library failed to load "
+              f"({_e_imp}); database NOT touched")
+    except Exception as _e_open:
+        _quarantine_lance_db(_ls._DB_DIR, _e_open)
+
+
+def _quarantine_lance_db(db_dir: str, exc: Exception) -> None:
+    """Move a database that fails to open aside, for inspection. Never deletes
+    anything: an earlier quarantine may be the only copy of the library."""
+    src = Path(db_dir)
+    if not src.exists():
+        print(f"[server] LanceDB open failed ({exc}); no database on disk to move")
+        return
+    dst = Path(db_dir + ".quarantine")
+    n = 1
+    while dst.exists():
+        n += 1
+        dst = Path(f"{db_dir}.quarantine{n}")
+    try:
+        os.rename(str(src), str(dst))
+        print(f"[server] LanceDB open failed ({exc}) — database moved to {dst} "
+              f"for inspection; a fresh one will be created")
+    except Exception as _e_mv:
+        print(f"[server] LanceDB open failed ({exc}); quarantine move also failed "
+              f"({_e_mv}) — leaving the database untouched")
+
+
+def _local_gpu_allowed() -> bool:
+    """True only when models may run on this computer. Cloud-only installs must
+    not import torch at all: it costs memory for nothing, and the cloud-only
+    build ships without it."""
+    try:
+        import local_models
+        return local_models.allowed()
+    except Exception:
+        return False
+
+
 def _auto_tune_hardware() -> None:
     """Silently adapt the model knobs to the machine's RAM/VRAM headroom.
 
@@ -852,12 +912,13 @@ def _auto_tune_hardware() -> None:
     except Exception:
         pass
     vram_total = None
-    try:
-        import torch as _t
-        if _t.cuda.is_available():
-            vram_total = _t.cuda.get_device_properties(0).total_memory / 1e9
-    except Exception:
-        pass
+    if _local_gpu_allowed():
+        try:
+            import torch as _t
+            if _t.cuda.is_available():
+                vram_total = _t.cuda.get_device_properties(0).total_memory / 1e9
+        except Exception:
+            pass
 
     # Qwen VRAM reserve + batch ceiling — more conservative on small GPUs so the
     # auto-derived batch (qwen_vlm_grader) leaves headroom and avoids VRAM OOM.
@@ -904,13 +965,14 @@ async def lifespan(app: FastAPI):
     annotation_queue = asyncio.Queue()
 
     # Allow CuDNN to auto-tune conv kernels on first batch — faster on fixed-size inputs.
-    try:
-        import torch
-        if torch.cuda.is_available():
-            torch.backends.cudnn.benchmark = True
-            print("[server] cudnn.benchmark enabled")
-    except Exception:
-        pass
+    if _local_gpu_allowed():
+        try:
+            import torch
+            if torch.cuda.is_available():
+                torch.backends.cudnn.benchmark = True
+                print("[server] cudnn.benchmark enabled")
+        except Exception:
+            pass
 
     # KEEP catalog.json across restarts so a finished-but-unviewed or
     # interrupted session survives an app relaunch (e.g. after a window OOM-kill):
@@ -1046,37 +1108,6 @@ async def lifespan(app: FastAPI):
     # On Windows, loading these DLLs from inside an asyncio coroutine (the IOCP
     # event loop thread) causes a fatal access violation.  Running it in a thread
     # pool executor avoids the DLL loader conflict.
-    def _preopen_lancedb():
-        try:
-            import lance_store as _ls
-            try:
-                _ls._open_table()
-                print("[server] LanceDB table pre-opened OK")
-            except MemoryError:
-                # A bare MemoryError here is the MACHINE out of memory (measured
-                # 2026-09-07: raised while allocating inside the lance import),
-                # NOT a corrupt database. The old code rmtree'd the whole DB on
-                # ANY exception — a memory storm destroyed every embedding and
-                # the People index. Defer instead: the next successful open
-                # finds the database untouched.
-                print("[server] LanceDB pre-open deferred — out of memory (database NOT touched)")
-            except Exception as _e_open:
-                # Genuine suspected corruption: never rmtree. Move aside so a
-                # human can inspect it and so the rebuild starts from nothing
-                # without destroying the evidence.
-                import shutil as _shutil_ldb
-                _quarantine = _ls._DB_DIR + ".quarantine"
-                try:
-                    _shutil_ldb.rmtree(str(_quarantine), ignore_errors=True)
-                    os.rename(str(_ls._DB_DIR), str(_quarantine))
-                    print(f"[server] LanceDB open failed ({_e_open}) — database moved "
-                          f"to {_quarantine} for inspection; a fresh one will be created")
-                except Exception as _e_mv:
-                    print(f"[server] LanceDB open failed ({_e_open}); quarantine move "
-                          f"also failed ({_e_mv}) — leaving the database untouched")
-        except Exception as _e_ldb:
-            print(f"[server] LanceDB pre-load warning: {_e_ldb}")
-
     try:
         loop = asyncio.get_event_loop()
         await loop.run_in_executor(None, _preopen_lancedb)

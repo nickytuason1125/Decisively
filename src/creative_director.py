@@ -440,15 +440,18 @@ def _revision_enabled() -> bool:
             return str(_explicit).strip() not in ("0", "false", "off")
     except Exception:
         _explicit = None
-    # Auto: enable only when a GPU actually has headroom for the 2B vision critic.
+    # Auto. Cloud-only: the critique runs on the cloud model (one contact-sheet
+    # request, ~7 s measured 2026-12-15), so it follows that being on. Local:
+    # only when a GPU has headroom for the 2B vision critic.
     try:
-        import torch as _torch
-        if _torch.cuda.is_available():
-            _free_gb, _total_gb = _torch.cuda.mem_get_info()
-            return (_free_gb / 1e9) >= 4.0
+        import local_models as _lm
+        if not _lm.allowed():
+            import cloud_llm as _cl
+            return bool(_cl.enabled())
+        _free_gb = _lm.free_vram_gb()
+        return _free_gb is not None and _free_gb >= 4.0
     except Exception:
-        pass
-    return False
+        return False
 
 
 def _focus_pool(paths, embeddings, scores, aspects, style_prompt="", k=12,

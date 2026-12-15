@@ -37,7 +37,6 @@ def __getattr__(name):
     return getattr(_si, name)
 
 
-@router.post("/api/creative-direction/expand-brief")
 def _run_in_mode_scope(fn, **kw):
     """Run a creative pipeline with its text calls routed to the model
     configured for this mode (cloud_llm.mode_scope); a no-op when none is set."""
@@ -50,6 +49,45 @@ def _run_in_mode_scope(fn, **kw):
         return fn(**kw)
 
 
+def _pool_rows_on_disk(rows: list) -> list:
+    """Keep only graded photos whose file still exists.
+
+    Story and Contest choose from the whole graded library, which remembers
+    photos that were moved or deleted since grading. Choosing one leaves a gap
+    in the sequence ("copy failed"); measured 2026-12-15: 5 of 6 Story picks."""
+    kept = [r for r in rows if r.get("path") and os.path.isfile(r["path"])]
+    if len(kept) != len(rows):
+        print(f"[cd] pool: skipped {len(rows) - len(kept)} graded photo(s) whose file is "
+              f"gone (moved, deleted or on an unplugged drive)", flush=True)
+    return kept
+
+
+def _release_local_models_for_story() -> None:
+    """Free GPU memory held by local grading models before Story's own GPU work.
+
+    Only when VRAM is actually tight: an unconditional release forced a full
+    SigLIP reload on the next grade. Cloud-only mode loads nothing here, so
+    there is nothing to free, and the release itself imports torch."""
+    try:
+        import local_models as _lm
+        if not _lm.allowed():
+            return
+        from grade_pipeline_v2 import release_grading_models
+        _free_gb = _lm.free_vram_gb()
+        if _free_gb is None or _free_gb < 2.5:
+            release_grading_models()
+    except Exception as _e_rel:
+        print(f"[server] release_grading_models skipped: {_e_rel}")
+        # A release failure must never leave stale GPU tensors resident before
+        # Story Mode's own GPU work starts loading.
+        try:
+            from vram_manager import VRAMManager
+            VRAMManager.purge_vram()
+        except Exception:
+            pass
+
+
+@router.post("/api/creative-direction/expand-brief")
 async def expand_brief(payload: dict):
     """Rewrite a low-context brief into a proper style brief via the local LLM.
 
@@ -224,6 +262,7 @@ async def creative_direction_stream(payload: dict):
                     _photos = [p for p in _photos
                                if p.get("path") and not _out_dir.search(p["path"])]
                     _photos = [p for p in _photos if float(p.get("score", 0)) > 0]
+                    _photos = _pool_rows_on_disk(_photos)
                     if _photos:
                         _photos.sort(key=lambda p: float(p.get("score", 0)), reverse=True)
                         strong_paths  = [p["path"]                          for p in _photos]
@@ -252,6 +291,7 @@ async def creative_direction_stream(payload: dict):
                         fp = str(_Path(folder_path).resolve())
                         _lance_rows = [c for c in _lance_rows if c["path"].startswith(fp)]
                     _lance_rows = [c for c in _lance_rows if float(c.get("score", 0)) > 0]
+                    _lance_rows = _pool_rows_on_disk(_lance_rows)
                 if _lance_rows:
                     if not strong_paths:
                         # Catalog was empty — use LanceDB as primary source
@@ -423,28 +463,7 @@ async def creative_direction_stream(payload: dict):
             # forced a full SigLIP reload on the next grading action (model
             # ping-pong between tabs). The Story GGUF has an offload ladder
             # and can run on CPU when VRAM is free.
-            try:
-                from grade_pipeline_v2 import release_grading_models
-                _need_release = True
-                try:
-                    import torch as _torch
-                    if _torch.cuda.is_available():
-                        _free_gb, _total_gb = _torch.cuda.mem_get_info()
-                        _need_release = (_free_gb / 1e9) < 2.5
-                except Exception:
-                    pass
-                if _need_release:
-                    release_grading_models()
-            except Exception as _e_rel:
-                print(f"[server] release_grading_models skipped: {_e_rel}")
-                # Belt-and-suspenders: a release failure must never leave
-                # stale GPU tensors resident before Story Mode's own GPU
-                # work (contact-sheet critique GGUF) starts loading.
-                try:
-                    from vram_manager import VRAMManager
-                    VRAMManager.purge_vram()
-                except Exception:
-                    pass
+            _release_local_models_for_story()
 
             # ── Run pipeline ──────────────────────────────────────────────────
             from creative_director import run_creative_direction

@@ -28,6 +28,20 @@ def allowed() -> bool:
         return False
 
 
+def free_vram_gb():
+    """Free GPU memory in GB, or None when no GPU work may run here or there is
+    no CUDA. Never imports torch in cloud-only mode (the cloud-only build has none)."""
+    if not allowed():
+        return None
+    try:
+        import torch
+        if torch.cuda.is_available():
+            return torch.cuda.mem_get_info()[0] / 1e9
+    except Exception:
+        pass
+    return None
+
+
 def unavailable_reason() -> str:
     try:
         import cloud_engine

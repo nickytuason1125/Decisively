@@ -10,8 +10,20 @@ strategically to avoid out-of-memory errors.
 from __future__ import annotations
 
 import gc
-import torch
+import sys
 from typing import Dict, Optional, Tuple
+
+
+class _LazyTorch:
+    """torch, imported on first use. Story imports this module in cloud-only
+    mode, where torch must not load (and the cloud-only build has none)."""
+
+    def __getattr__(self, name):
+        import torch as _t
+        return getattr(_t, name)
+
+
+torch = _LazyTorch()
 
 
 class VRAMManager:
@@ -38,7 +50,9 @@ class VRAMManager:
         died unexpectedly" crash. When CUDA is NOT already initialized there is
         nothing in VRAM to purge, so we skip the CUDA calls entirely (gc only) and
         keep the parent CUDA-free until it genuinely loads a GPU model itself."""
-        if torch.cuda.is_available() and torch.cuda.is_initialized():
+        # torch never imported => no CUDA context => nothing to purge.
+        if ("torch" in sys.modules and torch.cuda.is_available()
+                and torch.cuda.is_initialized()):
             torch.cuda.empty_cache()
             try:
                 torch.cuda.ipc_collect()
