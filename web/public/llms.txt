@@ -4,13 +4,13 @@
 
 ## For agents
 
-- [SKILL.md](https://firstcut.app/SKILL.md): setup, commands (quote, run, contest-pack, wallet, mcp), spending caps and exit codes
-- [Rate card](https://api.firstcut.app/v1/rate-card): current prices as JSON, in cents
+- [SKILL.md](https://decisively.studio/SKILL.md): setup, commands (quote, run, contest-pack, wallet, mcp), spending caps and exit codes
+- [Rate card](https://api.decisively.studio/v1/rate-card): current prices as JSON, in cents
 
 ## Pages
 
-- [Pricing and savings calculator](https://firstcut.app/#pricing): what a year of shoots costs
-- [Contest directory](https://firstcut.app/contests/): contests, jury styles and downloadable briefs for `firstcut contest-pack`
-- [Switching from Aftershoot](https://firstcut.app/switch/): how to compare the two and the switching bonus
-- [Sprint](https://firstcut.app/sprint/): grade photos from a phone browser
-- [Wallet](https://firstcut.app/dashboard/): balance, top-ups and access tokens (sign-in required)
+- [Pricing and savings calculator](https://decisively.studio/#pricing): what a year of shoots costs
+- [Contest directory](https://decisively.studio/contests/): contests, jury styles and downloadable briefs for `firstcut contest-pack`
+- [Switching from Aftershoot](https://decisively.studio/switch/): how to compare the two and the switching bonus
+- [Sprint](https://decisively.studio/sprint/): grade photos from a phone browser
+- [Wallet](https://decisively.studio/dashboard/): balance, top-ups and access tokens (sign-in required)

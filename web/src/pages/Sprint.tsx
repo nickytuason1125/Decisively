@@ -11,7 +11,7 @@ import { bucketFor, complianceIssues, type Bucket, type ComplianceRules } from '
 import { formatUsd } from '../lib/savings.ts';
 import { pool, readSse } from '../lib/stream.ts';
 import { drawReceipt, shareReceipt } from '../sprint/receipt.ts';
-import type { EncodeResult } from '../sprint/webpWorker.ts';
+import { encodeAll } from '../sprint/encodeAll.ts';
 
 export const MAX_SPRINT_PHOTOS = 300;
 export const UPLOAD_STREAMS = 16;
@@ -36,28 +36,6 @@ interface Photo {
 interface Authorized { run_id: string; signed_permit: string; cost_cents: number; compliance_rules?: ComplianceRules }
 
 const EYES: Record<string, string> = { soft: 'Eyes are slightly soft', missed: 'Focus missed the eyes' };
-
-/** Encode on a small pool of workers, reporting progress as photos finish. */
-async function encodeAll(files: File[], onDone: (n: number) => void): Promise<EncodeResult[]> {
-  const lanes = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
-  const workers = Array.from({ length: lanes }, () => new Worker(new URL('../sprint/webpWorker.ts', import.meta.url), { type: 'module' }));
-  let done = 0;
-  try {
-    return await pool(files, lanes, (file, i) => new Promise<EncodeResult>((resolve) => {
-      const w = workers[i % lanes];
-      const onMsg = (e: MessageEvent<EncodeResult>) => {
-        if (e.data.id !== i) return;
-        w.removeEventListener('message', onMsg);
-        onDone(++done);
-        resolve(e.data);
-      };
-      w.addEventListener('message', onMsg);
-      w.postMessage({ id: i, file });
-    }));
-  } finally {
-    workers.forEach((w) => w.terminate());
-  }
-}
 
 function SprintRun({ session, card }: { session: Session; card: RateCard }) {
   const [mode, setMode] = useState<Mode>('cull');

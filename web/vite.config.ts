@@ -4,7 +4,7 @@ import { defineConfig } from 'vite';
 
 // One HTML file per route: Cloudflare Pages serves /contests/ from
 // contests/index.html, and each page is prerendered at build time.
-const pages = ['index', 'switch', 'contests', 'sprint', 'dashboard'];
+const pages = ['index', 'switch', 'contests', 'sprint', 'dashboard', 'app'];
 
 export default defineConfig({
   plugins: [react()],

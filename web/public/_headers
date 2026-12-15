@@ -12,3 +12,6 @@
 
 /dashboard/*
   X-Robots-Tag: noindex
+
+/app/*
+  X-Robots-Tag: noindex

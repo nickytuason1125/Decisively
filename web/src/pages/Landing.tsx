@@ -66,7 +66,7 @@ export function Landing() {
               folder and package contest entries. Set a spending cap on every run; the command stops before it costs more.
             </p>
             <p>
-              Point your agent at <a href="/SKILL.md">firstcut.app/SKILL.md</a> and it can set itself up. Create an access
+              Point your agent at <a href="/SKILL.md">decisively.studio/SKILL.md</a> and it can set itself up. Create an access
               token in <a href="/dashboard/">your wallet</a>; you can use your own Gemini, Anthropic or OpenRouter key too.
             </p>
           </div>

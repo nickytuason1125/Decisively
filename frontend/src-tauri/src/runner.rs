@@ -251,7 +251,7 @@ pub async fn wallet(api: &Api) -> Result<Value, FcError> {
     let v: Value = api.get("/v1/wallet").await?;
     let cents = v["balance_cents"].as_i64().unwrap_or(0);
     Ok(json!({ "balance_cents": cents, "balance": usd(cents.max(0) as u64),
-        "topup_url": "https://firstcut.app/dashboard/" }))
+        "topup_url": "https://decisively.studio/dashboard/" }))
 }
 
 #[cfg(test)]

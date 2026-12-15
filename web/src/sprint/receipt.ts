@@ -43,7 +43,7 @@ export async function drawReceipt(r: ReceiptData): Promise<Blob> {
   const lines = [`A ${formatUsd(AFTERSHOOT_MONTHLY_CENTS)}-a-month subscription`, 'bills whether you shoot or not.'];
   lines.forEach((l, i) => ctx.fillText(l, 96, 1080 + i * 56));
   ctx.font = font(400, 34);
-  ctx.fillText(`${r.date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}  firstcut.app`, 96, 1250);
+  ctx.fillText(`${r.date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}  decisively.studio`, 96, 1250);
 
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not draw the receipt'))), 'image/png'));
 }

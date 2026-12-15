@@ -3,7 +3,7 @@
 const env = (import.meta as { env?: Record<string, string | undefined> }).env ?? {};
 
 export const BRAND = 'Decisively';
-export const API_URL = env.VITE_API_URL ?? 'https://api.firstcut.app';
+export const API_URL = env.VITE_API_URL ?? 'https://api.decisively.studio';
 export const SUPABASE_URL = env.VITE_SUPABASE_URL ?? '';
 export const SUPABASE_ANON_KEY = env.VITE_SUPABASE_ANON_KEY ?? '';
 export const DOWNLOAD_MAC_URL = env.VITE_DOWNLOAD_MAC_URL ?? '/download/mac';

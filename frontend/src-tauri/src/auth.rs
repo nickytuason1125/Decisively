@@ -195,7 +195,7 @@ pub async fn bearer() -> Result<String, FcError> {
     match refresh_session().await {
         Ok(s) => Ok(s.access_token),
         Err(_) => Err(FcError::new("401_UNAUTHORIZED",
-            "Not signed in. Create a token at https://firstcut.app/dashboard/ and set FIRSTCUT_TOKEN.")),
+            "Not signed in. Create a token at https://decisively.studio/dashboard/ and set FIRSTCUT_TOKEN.")),
     }
 }
 

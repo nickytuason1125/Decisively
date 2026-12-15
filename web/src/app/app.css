@@ -1,0 +1,119 @@
+/* The browser app: dark, quiet chrome so the photographs carry the colour. */
+.wa {
+  /* The desktop app's tokens (frontend/src/theme/tokens.css): dead-neutral
+     chrome, mint for Strong, vermilion only for the photographer's own marks. */
+  --well: #101113; --bg: #16171a; --panel: #1e2024; --raised: #272a30; --raised-hover: #32363e;
+  --line: #30343c; --line-strong: #464b56;
+  --text: #f8f9fa; --ink-2: #d4d8de; --dim: #a6adb8; --ink-4: #6c7380;
+  --strong: #4ecdc4; --mid: #d4d8de; --weak: #6c7380;
+  --mark: #f07148; --mark-ink: #ff9c7a; --focus: #ededed;
+  position: fixed; inset: 0; display: flex; flex-direction: column;
+  background: var(--bg); color: var(--ink-2); font-family: var(--font); font-size: 14px;
+  color-scheme: dark;
+}
+.wa button, .wa select { font: inherit; color: inherit; }
+.wa :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.wa .num { font-variant-numeric: tabular-nums; }
+
+.wa-top { display: flex; align-items: center; gap: 1.25rem; padding: 0 1rem; min-height: 52px; border-bottom: 1px solid var(--line); background: var(--panel); flex: none; }
+.wa-brand { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 600; color: var(--text); text-decoration: none; }
+.wa-brand svg { width: 22px; height: 22px; color: var(--text); }
+.wa-filters { display: flex; gap: 2px; overflow-x: auto; }
+.wa-filters button { background: transparent; border: 0; border-radius: 4px; padding: 0.4rem 0.7rem; color: var(--dim); cursor: pointer; white-space: nowrap; min-height: 36px; }
+.wa-filters button .num { margin-left: 0.4rem; font-size: 0.8125rem; opacity: 0.8; }
+.wa-filters button:hover { color: var(--text); background: var(--raised-hover); }
+.wa-filters button[aria-pressed='true'] { color: var(--text); background: var(--raised-hover); }
+.wa-right { margin-left: auto; display: flex; align-items: center; gap: 0.6rem; }
+.wa-sort { display: flex; align-items: center; gap: 0.4rem; color: var(--dim); }
+.wa-sort select { background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 0.35rem 0.5rem; }
+.wa-btn { background: var(--raised); border: 1px solid var(--line-strong); border-radius: 4px; padding: 0.45rem 0.9rem; min-height: 36px; cursor: pointer; color: var(--text); }
+.wa-btn:hover:not(:disabled) { background: var(--raised-hover); }
+.wa-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.wa-primary { background: var(--text); border-color: var(--text); color: #101113; font-weight: 600; }
+.wa-primary:hover:not(:disabled) { background: var(--ink-2); border-color: var(--ink-2); }
+.wa-menu { position: relative; }
+.wa-menu summary { list-style: none; cursor: pointer; border: 1px solid var(--line-strong); border-radius: 4px; padding: 0.45rem 0.9rem; min-height: 36px; display: inline-flex; align-items: center; }
+.wa-menu summary::-webkit-details-marker { display: none; }
+.wa-menu[open] > div { position: absolute; right: 0; top: calc(100% + 6px); z-index: 5; display: grid; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px; min-width: 15rem; box-shadow: 0 8px 24px rgba(0,0,0,0.45); }
+.wa-menu > div button { background: transparent; border: 0; text-align: left; padding: 0.55rem 0.75rem; border-radius: 4px; cursor: pointer; }
+.wa-menu > div button:hover { background: #2a2e33; }
+
+.wa-bar { height: 3px; background: var(--line); flex: none; }
+.wa-bar > div { height: 100%; background: var(--text); transition: width 160ms; }
+.wa-msg { margin: 0; padding: 0.55rem 1rem; background: var(--raised); border-bottom: 1px solid var(--line); flex: none; }
+.wa-err { color: var(--mark-ink); }
+.wa-msg.wa-err { background: var(--raised); border-left: 3px solid var(--mark); }
+
+.wa-empty { flex: 1; display: grid; place-items: center; padding: 1.5rem; overflow: auto; }
+.wa-drop { width: min(34rem, 100%); display: grid; gap: 1rem; padding: 2.5rem 2rem; border: 1.5px dashed var(--line-strong); border-radius: 14px; text-align: center; justify-items: center; }
+.wa-drop.hot { border-color: var(--text); background: var(--panel); }
+.wa-drop h1 { margin: 0; font-size: 1.75rem; font-weight: 600; letter-spacing: -0.01em; }
+.wa-drop p { margin: 0; color: var(--dim); max-width: 28rem; line-height: 1.5; }
+.wa-actions { display: flex; gap: 0.6rem; flex-wrap: wrap; justify-content: center; }
+.wa-fine { font-size: 0.8125rem; color: var(--dim); }
+.wa-gate .wa-brand { margin-bottom: 0.25rem; }
+.wa-gate input { background: var(--bg); color: var(--text); border: 1px solid var(--line-strong); border-radius: 4px; padding: 0.55rem 0.7rem; font: inherit; width: 100%; }
+.wa-gate label { display: grid; gap: 0.3rem; text-align: left; color: var(--dim); }
+.wa-gate .btn { background: var(--text); border-color: var(--text); color: #101113; }
+.wa-gate .link-btn { color: var(--text); background: none; border: 0; cursor: pointer; font: inherit; }
+
+.wa-grid-wrap { flex: 1; overflow: auto; padding: 1rem; }
+.wa-none { color: var(--dim); text-align: center; margin-top: 3rem; }
+.wa-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.wa-cell { position: relative; width: 100%; aspect-ratio: 1 / 1; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: var(--well); cursor: pointer; overflow: hidden; display: block; }
+.wa-cell:hover { border-color: #5a6169; }
+.wa-cell img { width: 100%; height: 100%; object-fit: contain; display: block; aspect-ratio: auto !important; }
+.wa-badge { position: absolute; left: 6px; bottom: 6px; padding: 2px 7px; border-radius: 4px; font-size: 0.75rem; font-weight: 600; background: rgba(15,17,19,0.82); color: var(--dim); }
+.wa-badge.g-Strong, .wa-loupe .g-Strong { color: var(--strong); }
+.wa-badge.g-Mid, .wa-loupe .g-Mid { color: var(--mid); }
+.wa-badge.g-Weak, .wa-loupe .g-Weak { color: var(--weak); }
+.wa-stars { position: absolute; right: 6px; bottom: 6px; padding: 2px 6px; border-radius: 4px; background: rgba(15,17,19,0.82); color: var(--mark); font-size: 0.75rem; letter-spacing: 1px; }
+.wa-foot { flex: none; display: flex; justify-content: space-between; gap: 1rem; padding: 0.5rem 1rem; border-top: 1px solid var(--line); background: var(--panel); color: var(--dim); font-size: 0.8125rem; }
+.wa-link { background: none; border: 0; color: var(--dim); cursor: pointer; text-decoration: underline; margin-left: 1rem; padding: 0; }
+.wa-link:hover:not(:disabled) { color: var(--text); }
+
+.wa-loupe { position: fixed; inset: 0; z-index: 10; background: #080808; display: grid; grid-template-columns: 56px 1fr 56px 300px; align-items: center; }
+.wa-loupe > img { grid-column: 2; max-width: 100%; max-height: 100vh; justify-self: center; object-fit: contain; padding: 1rem 0; height: 100%; width: 100%; }
+.wa-prev { grid-column: 1; grid-row: 1; } .wa-next { grid-column: 3; grid-row: 1; }
+.wa-nav { background: transparent; border: 0; font-size: 2.5rem; color: var(--dim); cursor: pointer; height: 100%; }
+.wa-nav:hover:not(:disabled) { color: var(--text); background: rgba(255,255,255,0.04); }
+.wa-nav:disabled { opacity: 0.2; cursor: default; }
+.wa-close { position: absolute; top: 8px; left: 10px; z-index: 2; background: rgba(0,0,0,0.5); border: 0; border-radius: 4px; width: 40px; height: 40px; font-size: 1.5rem; cursor: pointer; }
+.wa-loupe aside { grid-column: 4; grid-row: 1; height: 100%; overflow: auto; background: var(--panel); border-left: 1px solid var(--line); padding: 1.25rem 1rem; display: grid; align-content: start; gap: 0.75rem; }
+.wa-loupe aside h2 { margin: 0; font-size: 1rem; word-break: break-all; }
+.wa-loupe aside p { margin: 0; line-height: 1.5; }
+.wa-score { font-size: 1.25rem; font-weight: 600; }
+.wa-score em { font-size: 0.8125rem; font-weight: 400; color: var(--dim); }
+.wa-flag { color: var(--dim); }
+.wa-teach, .wa-starrow { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
+.wa-teach > span, .wa-starrow > span { width: 100%; color: var(--dim); font-size: 0.8125rem; }
+.wa-teach button { background: transparent; border: 1px solid var(--line-strong); border-radius: 4px; padding: 0.4rem 0.8rem; min-height: 36px; cursor: pointer; font-weight: 600; }
+.wa-teach button[aria-pressed='true'] { background: var(--raised-hover); border-color: currentColor; }
+.wa-starrow button { background: transparent; border: 0; font-size: 1.5rem; color: var(--ink-4); cursor: pointer; padding: 0 2px; }
+.wa-starrow button[aria-pressed='true'] { color: var(--mark); }
+.wa-hot { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: #0b0b0be0; font-size: 1.5rem; pointer-events: none; }
+
+.wa-exif { margin: 0; display: grid; gap: 0.35rem; }
+.wa-exif div { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--line); padding-bottom: 0.3rem; }
+.wa-exif dt { color: var(--dim); } .wa-exif dd { margin: 0; text-align: right; }
+.wa-tones > span, .wa-slide > span { display: block; color: var(--dim); font-size: 0.8125rem; margin-bottom: 0.35rem; }
+.wa-tones > div { display: flex; border-radius: 4px; overflow: hidden; }
+.wa-tones button { flex: 1; border: 0; padding: 1.1rem 0 0.4rem; font-size: 0.6875rem; font-weight: 600; cursor: pointer; min-width: 0; }
+.wa-slide { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.wa-slide > span { width: 100%; margin: 0; }
+.wa-slide select { background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 0.4rem 0.5rem; }
+@media (max-width: 760px) {
+  .wa-top { flex-wrap: wrap; padding: 0.5rem 0.75rem; }
+  .wa-filters { order: 3; width: 100%; }
+  .wa-sort { display: none; }
+  .wa-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; }
+  .wa-loupe { grid-template-columns: 40px 1fr 40px; grid-template-rows: 1fr auto; }
+  .wa-loupe > img { grid-row: 1; } .wa-nav { font-size: 2rem; }
+  .wa-loupe aside { grid-column: 1 / -1; grid-row: 2; height: auto; max-height: 42vh; border-left: 0; border-top: 1px solid var(--line); }
+}
+@media (prefers-reduced-motion: reduce) { .wa-bar > div { transition: none; } }
+
+/* Weak frames recede, as on the desktop (--dim-reject). */
+.wa-cell:has(.g-Weak) img { opacity: 0.55; }
+.wa-cell:has(.g-Weak):hover img { opacity: 0.9; }
+.wa-cell:has(.g-Strong) { border-bottom: 2px solid var(--strong); }

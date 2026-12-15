@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fmt;
 
-pub const DEFAULT_API_URL: &str = "https://api.firstcut.app";
+pub const DEFAULT_API_URL: &str = "https://api.decisively.studio";
 
 /// `FIRSTCUT_API_URL` at run time wins (testing), then the URL baked in at
 /// build time, then production.

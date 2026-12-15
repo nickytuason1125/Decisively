@@ -128,7 +128,7 @@ async fn dispatch(cmd: Cmd) -> Result<(bool, Value, fn(&Value) -> String), FcErr
                 let a = contest::Approval { title: title.as_deref(), caption: caption.as_deref() };
                 (json, contest::package(&out, true, Some(&pick), a)?, human_shortlist)
             } else {
-                let brief = brief.ok_or_else(|| FcError::invalid("--brief is required (download one from firstcut.app/contests/)"))?;
+                let brief = brief.ok_or_else(|| FcError::invalid("--brief is required (download one from decisively.studio/contests/)"))?;
                 let archive = archive.ok_or_else(|| FcError::invalid("--archive is required"))?;
                 let max = parse_usd(&max_spend.ok_or_else(|| FcError::invalid("--max-spend is required"))?)?;
                 let text = std::fs::read_to_string(&brief).map_err(|_| FcError::invalid(format!("Can't read {}", brief.display())))?;

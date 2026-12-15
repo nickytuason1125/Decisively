@@ -14,7 +14,7 @@ always set a spending cap**.
 
 1. Install the Decisively desktop app (macOS on Apple Silicon, or Windows x64).
    It puts `firstcut` on the PATH.
-2. Create an access token at https://firstcut.app/dashboard/ and set it:
+2. Create an access token at https://decisively.studio/dashboard/ and set it:
 
    ```sh
    export FIRSTCUT_TOKEN=fc_live_...
@@ -64,7 +64,7 @@ difference to the wallet.
 ### Contest pack
 
 ```sh
-# Download the brief from https://firstcut.app/contests/ first.
+# Download the brief from https://decisively.studio/contests/ first.
 firstcut contest-pack --brief world-press-photo.brief.json --archive ~/Pictures/Archive --out ~/Desktop/wpp-entry --max-spend 2 --json
 ```
 
@@ -82,7 +82,7 @@ which frames to enter. With `--approved` it writes the JPEGs and
 firstcut wallet --json
 ```
 
-The balance in cents. Top-ups happen at https://firstcut.app/dashboard/, never
+The balance in cents. Top-ups happen at https://decisively.studio/dashboard/, never
 from the command line.
 
 ### MCP server

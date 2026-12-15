@@ -5,7 +5,7 @@
 //   macOS:   …/bundle/macos/Decisively.app.tar.gz         + .tar.gz.sig
 //
 //   node scripts/make_update_manifest.mjs --version 1.2.0 --notes "Fixes" \
-//     --base-url https://releases.firstcut.app/1.2.0 \
+//     --base-url https://releases.decisively.studio/1.2.0 \
 //     --artifact windows-x86_64=path/to/Decisively_1.2.0_x64-setup.exe \
 //     --artifact darwin-aarch64=path/to/Decisively.app.tar.gz \
 //     --out dist-updates/full/latest.json

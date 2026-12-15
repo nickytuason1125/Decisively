@@ -4,13 +4,14 @@
 // from a canvas, so it falls back to JPEG; the server sniffs the real type.
 import { blake3 } from '@noble/hashes/blake3.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
+import { parseExif, type Exif } from '../app/exif.ts';
 import { jpegHasExif } from '../lib/grading.ts';
 
 export const LONG_EDGE = 768;
 
 export interface EncodeRequest { id: number; file: File }
 export type EncodeResult =
-  | { id: number; ok: true; blob: Blob; hash: string; width: number; height: number; bytes: number; hasExif: boolean }
+  | { id: number; ok: true; blob: Blob; hash: string; width: number; height: number; bytes: number; hasExif: boolean; exif: Exif | null }
   | { id: number; ok: false; error: string };
 
 declare const self: DedicatedWorkerGlobalScope;
@@ -32,7 +33,7 @@ self.onmessage = async ({ data }: MessageEvent<EncodeRequest>) => {
     if (blob.type !== 'image/webp') blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.82 });
     const hash = bytesToHex(blake3(new Uint8Array(await blob.arrayBuffer())));
     const head = new Uint8Array(await file.slice(0, 131072).arrayBuffer());
-    const res: EncodeResult = { id, ok: true, blob, hash, width, height, bytes: file.size, hasExif: jpegHasExif(head) };
+    const res: EncodeResult = { id, ok: true, blob, hash, width, height, bytes: file.size, hasExif: jpegHasExif(head), exif: parseExif(head) };
     self.postMessage(res);
   } catch (e) {
     self.postMessage({ id, ok: false, error: e instanceof Error ? e.message : 'Could not read this photo' } satisfies EncodeResult);

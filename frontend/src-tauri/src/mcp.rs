@@ -29,7 +29,7 @@ pub fn tools() -> Value {
               "recursive": { "type": "boolean" } } } },
         { "name": "match_contest_brief", "description": "Shortlist archive frames for a contest brief and check its rules. Charges the jury fee. Writes shortlist.json; enters nothing.",
           "inputSchema": { "type": "object", "required": ["brief", "archive", "out", "max_spend_usd"], "properties": {
-              "brief": { "type": "object", "description": "A brief from firstcut.app/contests/" },
+              "brief": { "type": "object", "description": "A brief from decisively.studio/contests/" },
               "archive": { "type": "string" }, "out": { "type": "string" }, "max_spend_usd": spend,
               "count": { "type": "integer", "minimum": 1 } } } },
         { "name": "package_contest_entry", "description": "Write the entry JPEGs and submission.json from a shortlist. Requires approved: true, which only the photographer can give. Never submits.",

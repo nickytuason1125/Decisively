@@ -1,12 +1,13 @@
 import { useState, type ReactNode } from 'react';
 import { BRAND } from '../lib/config.ts';
 
-export type PageId = 'index' | 'switch' | 'contests' | 'sprint' | 'dashboard';
+export type PageId = 'index' | 'switch' | 'contests' | 'sprint' | 'dashboard' | 'app';
 
 const NAV: { id: PageId; href: string; label: string }[] = [
   { id: 'index', href: '/#pricing', label: 'Pricing' },
   { id: 'contests', href: '/contests/', label: 'Contests' },
   { id: 'switch', href: '/switch/', label: 'Switching from Aftershoot' },
+  { id: 'app', href: '/app/', label: 'Open the app' },
   { id: 'sprint', href: '/sprint/', label: 'Sprint on your phone' },
   { id: 'dashboard', href: '/dashboard/', label: 'Your wallet' },
 ];
