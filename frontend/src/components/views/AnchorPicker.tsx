@@ -51,7 +51,7 @@ export function AnchorPicker({ photos, anchorPath, onPick, usedPaths, lastPaths 
               {(isUsed || isLast) && !isAnchor && (
                 <span style={{ position:'absolute', top:3, left:3, padding:'1px 5px', borderRadius:'var(--r-sm)',
                   background: isLast ? T.mark : T.scrim, color:T.ink,
-                  fontSize:'var(--text-xs)', textTransform:'uppercase', fontWeight:600 }}
+                  fontSize:'var(--text-xs)',  fontWeight:600 }}
                   className="tracking-wider">
                   {isLast ? 'just used' : 'set aside'}
                 </span>

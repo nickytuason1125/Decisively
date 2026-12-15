@@ -1,9 +1,27 @@
 # Changelog
 
-All notable changes to FirstCut. Format: [Keep a Changelog](https://keepachangelog.com).
+All notable changes to Decisively (formerly FirstCut). Format: [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
+### Changed
+- Stars no longer regrade photos. They are display, sort and filter marks only; the Strong /
+  Mid / Weak buttons are what teach the grader. Existing star ratings are copied into the new
+  star store on first read, so they keep teaching and stay visible. "Agrees with your grades"
+  moved into the header's "…" menu.
+- The app and its user-facing copy are named Decisively throughout (the `firstcut` command,
+  `FIRSTCUT_*` variables, `firstcut://` links and data folder keep the old name).
+- Gallery chrome reskinned toward Lightroom's cloud app: a slimmer header and a left rail.
+
 ### Added
+- Command line (`firstcut-cli`) and MCP server: `quote`, `run`, `contest-pack`, `wallet`, `mcp`.
+  Anything that can spend money needs an explicit `--max-spend`, checked before charging.
+- Contest entries: shortlist against a contest's rules (size, aspect, watermark), then write the
+  JPEGs and `submission.json` only after the photographer approves. Never submits.
+- Pay-per-use client and website (`web/`): wallet dashboard, savings calculator, Aftershoot
+  switch page, contest directory, phone grading page. The hosted API behind it is private and
+  not deployed yet.
+- Desktop sign-in (keychain), uploader, signed auto-update channels (`full`, `cpu-lite`),
+  `206_CPU_FALLBACK_ACTIVE` when no GPU provider is usable, and `scripts/hardening_audit.py`.
 - Cloud grading engine (`cloud/modal_grader.py`, `src/cloud_engine.py`): grades on a pay-per-use
   serverless GPU. Cloud-only by default: no vision model loads on this computer unless allowed.
 - Cloud-only side features: Creative Director text search, the Director's brief ranking and the

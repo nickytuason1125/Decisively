@@ -18,7 +18,8 @@ import { Field, TextArea } from "./components/ui/Field";
 import { StarRating } from "./components/ui/StarRating";
 import { ExifPanel } from "./components/ExifPanel";
 import { CloudLLMSettings, type CloudStatusSummary } from "./components/CloudLLMSettings";
-import { AppHeader } from "./components/chrome/AppHeader";
+import { AppHeader, CloudPill } from "./components/chrome/AppHeader";
+import { AppRail } from "./components/chrome/AppRail";
 import { ConnectionBanner } from "./components/chrome/ConnectionBanner";
 import { GalleryFilterBar } from "./components/chrome/GalleryFilterBar";
 import { CloudSettingsModal } from "./components/chrome/CloudSettingsModal";
@@ -85,6 +86,20 @@ const AnalysisPanel = memo(AnalysisPanelRaw);
  * restoring the catalog re-indexed every photo mid-session — any selection
  * state keyed by id pointed at the wrong frame afterwards. Deriving the id
  * from the path keeps identity stable across reloads, re-grades and merges. */
+/** Case- and separator-insensitive folder keys (Windows hands back C:\x and c:/x). */
+const folderKey = (f: string): string => f.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+const parentKey = (path: string): string => folderKey(path.replace(/[\\/][^\\/]*$/, ''));
+
+/** The platform's shortcut modifier, as Windows and macOS users read it (UX audit #11). */
+const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+
+/** A /api/list-folder entry → a gallery photo. Photos graded before arrive
+ * with their stored grade (UX audit #3); new ones start as Pending. */
+const fromListing = (p: any) => ({
+  breakdown:{}, critique:'', reasoning_log:'', is_verified:false, stars:0, score:0,
+  ...p, grade: p.grade || 'Pending', exif: p.exif || {}, id: photoId(p.path),
+});
+
 const photoId = (path: string): string => {
   let h = 5381;
   for (let i = 0; i < path.length; i++) h = ((h << 5) + h + path.charCodeAt(i)) | 0;
@@ -392,7 +407,7 @@ function AnalysisHUD({ grade, score, breakdown }: { grade: string; score: number
         <span style={{ fontFamily:_MONO, fontSize:'var(--text-xl)', fontWeight:500, lineHeight:'var(--leading-none)',
           color:gradeColor, textShadow:_SH, letterSpacing:'var(--track-tight)' }}>{pct}</span>
         <span style={{ fontFamily:_MONO, fontSize:'var(--text-xs)', color:_INK, textShadow:_SH, opacity:.45 }}>/100</span>
-        <span style={{ fontFamily:_MONO, fontSize:'var(--text-xs)', fontWeight:500, letterSpacing:'var(--track-label)',
+        <span style={{ fontFamily:_MONO, fontSize:'var(--text-xs)', fontWeight:500, 
           color:gradeColor, textShadow:_SH, marginLeft:4 }}>{gradeLabel(grade).toUpperCase()}</span>
       </div>
       {/* Aspect scores as pen-ruled tick lines */}
@@ -514,14 +529,11 @@ export default function App() {
       .catch(() => {});
   }, []);
   useEffect(() => { refreshCloudStatus(); }, [refreshCloudStatus]);
-  // Deep grade runs on the cloud model (no local RAM/GPU), so it defaults ON
-  // whenever the cloud is active. A manual toggle is remembered and wins.
-  const deepGradeTouched = useRef(false);
-  const onDeepGradeChange = useCallback((v: boolean) => { deepGradeTouched.current = true; setDeepGrade(v); }, []);
+  // Deep grade is OFF by default (UX audit #9): it costs money per photo and
+  // lost its accuracy A/B against the local grader. It needs the cloud model.
+  const onDeepGradeChange = useCallback((v: boolean) => { setDeepGrade(v); }, []);
   useEffect(() => {
-    if (!cloudStatus) return;
-    if (!cloudStatus.active) setDeepGrade(false);
-    else if (!deepGradeTouched.current) setDeepGrade(true);
+    if (cloudStatus && !cloudStatus.active) setDeepGrade(false);
   }, [cloudStatus]);   // OFF = fast SigLIP zero-shot; ON = cloud model reads each photo
   const [graderUsed, setGraderUsed] = useState<'fast'|'deep'|'scan'|null>(null);  // which grader actually ran (transparency badge)
   // How often Strong/Mid/Weak matched the photographer's ratings on shoots the
@@ -550,6 +562,7 @@ export default function App() {
   const [used,       setUsed]       = useState<Set<string>>(new Set());
   const [redacted,      setRedacted]      = useState<Set<string>>(new Set());
   const [showDuplicates,setShowDuplicates] = useState(false);
+  const [missingNoteHidden, setMissingNoteHidden] = useState(false);
   const [folders,      setFolders]      = useState<string[]>([]);
   // A folder in `folders` grades in FULL unless it's ALSO a key with entries
   // in the explicit_paths sent to /api/grade/v2/stream. `wholeFolders` tracks
@@ -561,12 +574,14 @@ export default function App() {
   // across every folder visited this session. Grouped by parent folder at
   // grade time to build the request's explicit_paths.
   const [pickedPaths,  setPickedPaths]  = useState<Set<string>>(new Set());
-  const [browserMode,  setBrowserMode]  = useState<'open'|'add'>('open');
+  const [browserMode,  setBrowserMode]  = useState<'open'|'add'|'relink'>('open');
   const [catalogBanner,setCatalogBanner]= useState(false);
   const saveTimerRef       = useRef<ReturnType<typeof setTimeout> | null>(null);
   const skipFolderLoadRef  = useRef(false);
   const [showBrowser,setShowBrowser]= useState(false);
-  const [bPath,      setBPath]      = useState("C:\\Users");
+  // Last folder browsed (UX audit #14); empty → the picker starts in Pictures.
+  const [bPath,      setBPath]      = useState<string>(() => localStorage.getItem('fc.lastBrowsePath') ?? '');
+  useEffect(() => { if (bPath) localStorage.setItem('fc.lastBrowsePath', bPath); }, [bPath]);
   const [bFolders,   setBFolders]   = useState<string[]>([]);
   const [bImages,    setBImages]    = useState<string[]>([]);
   const [bSelFolders, setBSelFolders] = useState<Set<string>>(new Set());
@@ -607,7 +622,7 @@ const [staleBundle,    setStaleBundle]    = useState(false);
   // readiness indicator tracks Task Manager in real time rather than refreshing
   // only on modal open.
   const [sysRam, setSysRam] = useState<{ram_free_gb:number|null,ram_total_gb:number|null,ram_percent:number|null,ram_min_gb:number,ram_phys_free_gb?:number|null,ram_commit_free_gb?:number|null,commit_limited?:boolean,cloud_engine?:boolean}|null>(null);
-  const [preGradeModal,  setPreGradeModal]  = useState<{photoCount:number}|null>(null);
+  const [preGradeModal,  setPreGradeModal]  = useState<{photoCount:number; gradedCount?:number}|null>(null);
   const preGradeDialogRef = useRef<HTMLDivElement>(null);
   const [dropPreview, setDropPreview] = useState<{paths: string[]; skipped: number; subfolders: number} | null>(null);
   const nativeDropAt = useRef(0);          // when the Python handler last delivered paths
@@ -1038,7 +1053,11 @@ const [creativeRotation,    setCreativeRotation]    = useState<{ used_total?: nu
     // Catalog rows are slimmed for render speed (no breakdown / reasoning_log);
     // the selected photo is rehydrated from /api/photo-detail on demand.
     const det = detailById[base.id];
-    return det ? { ...base, ...det } : base;
+    // The detail row only FILLS what the slim row lacks (breakdown,
+    // reasoning_log, full face…). Spread the other way it overwrote id/path
+    // (different slash spelling, so handlers that look the photo up by id
+    // found nothing) and the live grade/stars with a stale server copy.
+    return det ? { ...det, ...base } : base;
   }, [photos, selId, detailById]);
 
   /* Lazy detail fetch — runs once per selected photo whose catalog row is
@@ -1071,6 +1090,7 @@ const [creativeRotation,    setCreativeRotation]    = useState<{ used_total?: nu
     // a duplicate of a JPN photo (2026-10-13: 17 of 153 ids collided).
     const byCluster: Record<string, any[]> = {};
     for (const p of photos) {
+      if ((p as any).missing) continue;   // not shown anywhere, so not counted
       if (p.cluster_id == null || p.cluster_id < 0) continue;
       const dir = String(p.path || '').replace(/[\\/][^\\/]*$/, '').toLowerCase();
       (byCluster[`${dir}|${p.cluster_id}`] ??= []).push(p);
@@ -1086,9 +1106,22 @@ const [creativeRotation,    setCreativeRotation]    = useState<{ used_total?: nu
     return { groups, totalDups: groups.reduce((s, g) => s + g.rest.length, 0) };
   }, [photos]);
 
+  // Photos whose file is gone (moved, renamed, unplugged drive) are flagged
+  // by the server and kept out of the grid, the counts and the selection;
+  // one banner offers to find or remove them (UX audit #2).
+  const presentPhotos = useMemo(() => photos.filter(p => !(p as any).missing), [photos]);
+  const missingCount  = photos.length - presentPhotos.length;
+  // Folders that still have photos on disk; the header counts these, not
+  // folders whose files are all missing (re-audit #13).
+  const presentFolderCount = useMemo(() => new Set(presentPhotos.map(p => parentKey(p.path))).size, [presentPhotos]);
+  const palettePhotos = useMemo(() => presentPhotos.map(p => ({
+    id: p.id, name: p.path.split(/[\\/]/).pop() ?? p.path,
+    hint: p.grade && p.grade !== 'Pending' ? gradeLabel(p.grade) : undefined,
+  })), [presentPhotos]);
+
   useEffect(() => {
-    if (photos.length > 0 && !selId) setSelId(photos[0].id);
-  }, [photos]);
+    if (presentPhotos.length > 0 && !selId) setSelId(presentPhotos[0].id);
+  }, [presentPhotos]);
 
   /* Lazy EXIF fetch.
    *
@@ -1118,7 +1151,7 @@ const [creativeRotation,    setCreativeRotation]    = useState<{ used_total?: nu
 
   const filteredPhotos = useMemo(() => {
     const carouselPaths = new Set(carousel.map((c: any) => c.path));
-    const base = photos.filter(p => {
+    const base = presentPhotos.filter(p => {
       if (searchResults !== null && !searchResults.has(p.path)) return false; // semantic search filter
       if (!showDuplicates && redacted.has(p.path)) return false;   // non-best duplicates hidden unless toggled
       const starsOk = filterStars === null || p.stars === filterStars;
@@ -1131,7 +1164,7 @@ const [creativeRotation,    setCreativeRotation]    = useState<{ used_total?: nu
     });
     if (!sortScore) return base;
     return [...base].sort((a, b) => sortScore === 'desc' ? b.score - a.score : a.score - b.score);
-  }, [photos, filterGrade, filterStars, filterFaces, redacted, showDuplicates, sortScore, carousel, searchResults]);
+  }, [presentPhotos, filterGrade, filterStars, filterFaces, redacted, showDuplicates, sortScore, carousel, searchResults]);
 
   /* Star rating — declared BEFORE the keyboard effect below: that effect lists
    * handleSetStars in its dependency array, and deps arrays evaluate during
@@ -1141,18 +1174,25 @@ const [creativeRotation,    setCreativeRotation]    = useState<{ used_total?: nu
     setPhotos(prev => prev.map(p => p.id === id ? { ...p, stars } : p));
     const path = photos.find(p => p.id === id)?.path;
     if (path) {
-      // A star is ground truth for THIS photo's grade — the backend patches
-      // catalog.json and returns the resulting bucket (yours if rated, the
-      // algorithm's own if cleared back to 0); reflect it here immediately
-      // instead of waiting for the next catalog poll to notice the file changed.
-      axios.post(`${API}/api/personal/star`, { path, stars })
-        .then(r => {
-          const grade = r.data?.grade;
-          if (grade) setPhotos(prev => prev.map(p => p.id === id ? { ...p, grade } : p));
-        })
-        .catch(() => {});
+      // Stars are for sorting only (2026-12-15): they never change a grade
+      // or teach the grader. Teaching is handleTeachGrade below.
+      axios.post(`${API}/api/personal/star`, { path, stars }).catch(() => {});
     }
   }, [photos]);
+
+  /* Teach the grader: set THIS photo's grade, or clear your override (null).
+   * The server returns the resulting grade (yours, or the machine's again). */
+  const handleTeachGrade = useCallback((id: string, grade: 'Strong' | 'Mid' | 'Weak' | null) => {
+    const path = photos.find(p => p.id === id)?.path;
+    if (!path) return;
+    axios.post(`${API}/api/personal/grade`, { path, grade })
+      .then(r => {
+        const g = r.data?.grade;
+        setPhotos(prev => prev.map(p => p.id === id
+          ? { ...p, ...(g ? { grade: g } : {}), taught: !!r.data?.taught } : p));
+      })
+      .catch(() => notify('Could not save that grade. Is the app still running?', 'error'));
+  }, [photos, notify]);
 
   /* keyboard nav — full culling flow, no mouse required.
    *
@@ -1189,6 +1229,9 @@ const [creativeRotation,    setCreativeRotation]    = useState<{ used_total?: nu
       const i = ids.indexOf(selId ?? '');
       if (e.key === 'ArrowRight' || e.key === 'l') { e.preventDefault(); if (i < ids.length-1) setSelId(ids[i+1]); }
       if (e.key === 'ArrowLeft'  || e.key === 'h') { e.preventDefault(); if (i > 0) setSelId(ids[i-1]); }
+      // Home / End jump to the first and last photo (UX audit #10).
+      if (e.key === 'Home' && ids.length) { e.preventDefault(); setSelId(ids[0]); }
+      if (e.key === 'End'  && ids.length) { e.preventDefault(); setSelId(ids[ids.length - 1]); }
       if (e.key >= '1' && e.key <= '5') {
         const n = parseInt(e.key);
         if (selId) handleSetStars(selId, sel?.stars === n ? 0 : n);
@@ -1223,27 +1266,17 @@ setCreativeDirectorNote('');
   useEffect(() => {
     if (!folder.trim()) return;
     if (skipFolderLoadRef.current) { skipFolderLoadRef.current = false; return; }
-    // Instant pre-grade niche recommendation — fire-and-forget in parallel with
-    // the photo listing. Warm CPU CLIP on the server returns in <3 s; the picker
-    // auto-selects the result and labels it "(Recommended)". Falls back silently
-    // so a slow/failed detect never blocks folder loading.
-    const safeFolder = sanitizePath(folder);
+    // A new folder needs a fresh niche pick; detection itself waits for the
+    // Grade press (detectNiche), since it sends sample photos to the cloud.
     setNicheRec(null);
-    setNicheDetecting(true);
-    axios.post(`${API}/api/recommend-niche`, { folder_path: safeFolder, folder_paths: [safeFolder] })
-      .then(r => {
-        if (r.data?.detected && r.data?.preset) { setNicheRec(r.data); setPreset(r.data.preset); }
-      })
-      .catch(() => {})
-      .finally(() => setNicheDetecting(false));
 
     const load = async () => {
       setListLoading(true);
       try {
         const res = await axios.post(`${API}/api/list-folder`, { folder_path: sanitizePath(folder) });
-        const rawPhotos: {path:string;exif:any}[] = res.data.photos || res.data.paths?.map((p: string) => ({path:p,exif:{}})) || [];
+        const rawPhotos: any[] = res.data.photos || res.data.paths?.map((p: string) => ({path:p,exif:{}})) || [];
         if (!rawPhotos.length) notify("That folder has no images in it", "info");
-        const ps = rawPhotos.map(p => ({ id:photoId(p.path), path:p.path, grade:'Pending', score:0, breakdown:{}, critique:'', reasoning_log:'', is_verified:false, stars:0, exif:p.exif||{} }));
+        const ps = rawPhotos.map(fromListing);
         setPhotos(ps);
         setFolders([folder]);
         setSelId(ps[0]?.id ?? null);
@@ -1535,8 +1568,34 @@ setCreativeDirectorNote('');
     }
   }, [loadBrowser]);
 
-  const openBrowser    = useCallback(() => { setBrowserMode('open'); setShowBrowser(true); loadBrowser(bPath); }, [bPath, loadBrowser]);
-  const openAddFolder  = useCallback(() => { setBrowserMode('add');  setShowBrowser(true); loadBrowser(bPath); }, [bPath, loadBrowser]);
+  const openBrowserAs  = useCallback((m: 'open'|'add'|'relink') => {
+    setBrowserMode(m); setShowBrowser(true); if (bPath) loadBrowser(bPath);
+  }, [bPath, loadBrowser]);
+  const openBrowser    = useCallback(() => openBrowserAs('open'), [openBrowserAs]);
+
+  // Missing photos (UX audit #2): reload the catalog after the server
+  // relinks or removes them.
+  const reloadCatalog = useCallback(async () => {
+    const r = await axios.get(`${API}/api/catalog?t=${Date.now()}`);
+    if (r.data?.exists) setPhotos(r.data.photos.map((p: any) => ({ ...p, id: photoId(p.path) })));
+  }, []);
+  const handleRelink = useCallback(async (dir: string) => {
+    try {
+      const r = await axios.post(`${API}/api/catalog/relink`, { folder: dir });
+      const n = r.data?.relinked ?? 0;
+      notify(n ? `Found ${n} photo${n === 1 ? '' : 's'} in ${dir}` : 'None of the missing photos are in that folder', n ? 'success' : 'info');
+      if (n) await reloadCatalog();
+    } catch { notify('Could not look in that folder', 'error'); }
+  }, [notify, reloadCatalog]);
+  const handleRemoveMissing = useCallback(async () => {
+    if (!window.confirm(`Remove ${missingCount} missing photo${missingCount === 1 ? '' : 's'} from the library? Their grades go too. The files themselves are not touched.`)) return;
+    try {
+      const r = await axios.post(`${API}/api/catalog/remove-missing`);
+      notify(`Removed ${r.data?.removed ?? 0} missing photos from the library`, 'success');
+      await reloadCatalog();
+    } catch { notify('Could not remove the missing photos', 'error'); }
+  }, [missingCount, notify, reloadCatalog]);
+  const openAddFolder  = useCallback(() => openBrowserAs('add'),  [openBrowserAs]);
 
   // Populate the gallery from a /api/catalog payload (graded-photo checkpoint).
   // Shared by Resume and by grade-failure recovery. Returns the photo count.
@@ -1549,8 +1608,8 @@ setCreativeDirectorNote('');
         .map((p: any) => p.path)
     );
     const firstVisible =
-      ps.find((p: any) => !autoRedacted.has(p.path) && !((p.grade as string)?.includes('Weak'))) ??
-      ps.find((p: any) => !autoRedacted.has(p.path));
+      ps.find((p: any) => !p.missing && !autoRedacted.has(p.path) && !((p.grade as string)?.includes('Weak'))) ??
+      ps.find((p: any) => !p.missing && !autoRedacted.has(p.path));
     setPhotos(ps);
     setRedacted(autoRedacted);
     setSelId(firstVisible?.id ?? ps[0]?.id ?? null);
@@ -1565,10 +1624,14 @@ setCreativeDirectorNote('');
       skipFolderLoadRef.current = true;
       setFolder(savedFolders[0] || '');
       setFolders(savedFolders);
-      const n = applyCatalog(r.data);
+      applyCatalog(r.data);
       setLoupeMode('grid');
       setCatalogBanner(false);
-      notify(`Resumed — ${n} photos from ${savedFolders.length} folder${savedFolders.length !== 1 ? 's' : ''}`, 'success');
+      // Same number the grid shows: photos whose files are missing are counted
+      // in the banner, not here (UX audit #13).
+      const here = r.data.photos.filter((p: any) => !p.missing);
+      const nFolders = new Set(here.map((p: any) => parentKey(p.path))).size;
+      notify(`Resumed — ${here.length.toLocaleString()} photos from ${nFolders} folder${nFolders !== 1 ? 's' : ''}`, 'success');
     } catch { notify('Failed to resume session', 'error'); }
   }, [notify, applyCatalog]);
 
@@ -1764,12 +1827,12 @@ setCreativeDirectorNote('');
     setListLoading(true);
     try {
       const res = await axios.post(`${API}/api/list-folder`, { folder_path: sanitizePath(newFolder) });
-      const rawPhotos: {path:string;exif:any}[] = res.data.photos || [];
+      const rawPhotos: any[] = res.data.photos || [];
       setPhotos(prev => {
         const existing = new Set(prev.map(p => p.path));
         const added = rawPhotos
           .filter(p => !existing.has(p.path))
-          .map(p => ({ id:photoId(p.path), path:p.path, grade:'Pending', score:0, breakdown:{}, critique:'', reasoning_log:'', is_verified:false, stars:0, exif:p.exif||{} }));
+          .map(fromListing);
         return [...prev, ...added];
       });
       setFolders(prev => prev.includes(newFolder) ? prev : [...prev, newFolder]);
@@ -1833,6 +1896,18 @@ setCreativeDirectorNote('');
   // /api/grade/v2/stream. The backend's 409 single-flight guard is the
   // second layer, not the first.
   const gradeBusyRef = useRef(false);
+  // Pre-grade niche recommendation. Runs when the Grade dialog opens, not on
+  // folder open (UX audit #8); the dialog is usable while it runs and the
+  // picker fills in "(Recommended)" when the answer arrives.
+  const detectNiche = useCallback((dir: string) => {
+    setNicheDetecting(true);
+    axios.post(`${API}/api/recommend-niche`, { folder_path: dir, folder_paths: [dir] })
+      .then(r => {
+        if (r.data?.detected && r.data?.preset) { setNicheRec(r.data); setPreset(r.data.preset); }
+      })
+      .catch(() => {})
+      .finally(() => setNicheDetecting(false));
+  }, []);
   const handleGrade = useCallback(async (forceRescan = false, skipModal = false) => {
     if (gradeBusyRef.current) {
       // Never silent: a swallowed click reads as a broken button (2026-09-16).
@@ -1841,13 +1916,18 @@ setCreativeDirectorNote('');
       return;
     }
     const safePath = sanitizePath(folder);
-    if (!safePath && folders.length === 0 && !dropCullRef.current) { notify("Enter a folder path, or use Open folder to browse.", "error"); return; }
+    if (!safePath && folders.length === 0 && !dropCullRef.current) { notify("Open a folder first, then grade it.", "info"); return; }
     if (!skipModal) {
       // Count what the cull will actually grade (cullScope) — not the raw
       // gallery length, which includes Final_Portfolio/Story copies.
       const photoCount = dropCullRef.current ? dropCullRef.current.count
                        : cullScope(photos.map(p => p.path), safePath).count;
-      setPreGradeModal({ photoCount });
+      const gradedCount = dropCullRef.current ? 0
+                        : Math.min(photoCount, presentPhotos.filter(p => p.grade && p.grade !== 'Pending').length);
+      setPreGradeModal({ photoCount, gradedCount });
+      // Niche detection sends sample photos to the cloud, so it runs only
+      // once the user has asked to grade (UX audit #8).
+      if (!nicheRec && !nicheDetecting && safePath) detectNiche(safePath);
       // Only warm local vision weights when OpenRouter cloud LLM is NOT active.
       if (!cloudStatus?.active && !graderStatus?.qwen_warm && !graderStatus?.qwen_loading) {
         axios.post(`${API}/api/models/preload`).catch(() => {});
@@ -2019,9 +2099,14 @@ setCreativeDirectorNote('');
               ps.filter((p: any) => p.cluster_id >= 0 && !(p.sim_flag || '').includes('Best'))
                 .map((p: any) => p.path)
             ));
-            const firstVisible = ps.find((p: any) => !((p.grade as string)?.includes('Weak')))
-              ?? ps[0];
-            setSelId(firstVisible?.id ?? ps[0]?.id ?? null);
+            // Land on the folder that was just graded, never on another
+            // folder's photo or a missing file (UX audit #1).
+            const graded = new Set(allFolderPaths.map(folderKey));
+            const here = ps.filter((p: any) => !p.missing && graded.has(parentKey(p.path)));
+            const pool = here.length ? here : ps.filter((p: any) => !p.missing);
+            const firstVisible = pool.find((p: any) => !((p.grade as string)?.includes('Weak')))
+              ?? pool[0] ?? ps[0];
+            setSelId(firstVisible?.id ?? null);
             // Populate carousel from MOGCO result if present, else clear it
             if (msg.mogco_sequence?.length > 0) {
               setCarousel(msg.mogco_sequence);
@@ -2149,7 +2234,7 @@ setCreativeDirectorNote('');
       setLoading(false);
       setGradeProgress(0);
     }
-  }, [folder, folders, preset, notify, applyCatalog, photos, graderStatus, wholeFolders, pickedPaths, scanMode, deepGrade, mogcoTarget]);
+  }, [folder, folders, preset, notify, applyCatalog, photos, graderStatus, wholeFolders, pickedPaths, scanMode, deepGrade, mogcoTarget, presentPhotos, nicheRec, nicheDetecting, detectNiche, cloudStatus]);
 
   // Drop-to-cull: open the pre-grade dialog once per Cull click, after addPhotosByPath's state has landed.
   useEffect(() => {
@@ -2503,15 +2588,19 @@ setCreativeDirectorNote('');
   useEffect(() => {
     if (!isDone && mainTab !== 'gallery') setMainTab('gallery');
   }, [isDone, mainTab]);
-  const picks     = photos.filter(p => gradeLabel(p.grade) === 'Strong' && !redacted.has(p.path)).length;
-  const mids      = photos.filter(p => gradeLabel(p.grade) === 'Mid'    && !redacted.has(p.path)).length;
+  const picks     = presentPhotos.filter(p => gradeLabel(p.grade) === 'Strong' && !redacted.has(p.path)).length;
+  const mids      = presentPhotos.filter(p => gradeLabel(p.grade) === 'Mid'    && !redacted.has(p.path)).length;
   // Paths marked as used: server flags + photos committed to any saved sequence
   const allUsedPaths = useMemo(() =>
     new Set([...Array.from(used), ...saved.flatMap(s => s.sequence.map((p: any) => p.path))]),
   [used, saved]);
-  const rejects   = photos.filter(p => gradeLabel(p.grade) === 'Weak'    && !redacted.has(p.path)).length;
+  const rejects   = presentPhotos.filter(p => gradeLabel(p.grade) === 'Weak'    && !redacted.has(p.path)).length;
+  const dupesShown = presentPhotos.filter(p => redacted.has(p.path)).length;
   // Star counts within the current grade filter (for the filter bar labels)
-  const gradeFiltered = filterGrade ? photos.filter(p => gradeLabel(p.grade) === filterGrade) : photos;
+  // Count what the grid can show: hidden similar shots are left out until
+  // "Similar shots" is on, so every count on screen agrees (re-audit #13).
+  const countable = showDuplicates ? presentPhotos : presentPhotos.filter(p => !redacted.has(p.path));
+  const gradeFiltered = filterGrade ? countable.filter(p => gradeLabel(p.grade) === filterGrade) : countable;
   const starCounts = [0,1,2,3,4,5].map(n =>
     n === 0 ? gradeFiltered.filter(p => !p.stars).length
             : gradeFiltered.filter(p => p.stars === n).length
@@ -2862,10 +2951,11 @@ setCreativeDirectorNote('');
             {/* Header: eyebrow + quiet photo count (moved out of the body so it
                 doesn't float alone between sections) */}
             <div style={{ display:'flex', justifyContent:'space-between', alignItems:'baseline' }}>
-              <div className="t-label">Before you start</div>
+              <div className="t-label" id="pregrade-title">Grade this folder</div>
               {preGradeModal.photoCount > 0 && (
                 <span className="t-num" style={{ fontSize:'var(--text-xs)', color:T.ink3 }}>
                   {preGradeModal.photoCount.toLocaleString()} photo{preGradeModal.photoCount !== 1 ? 's' : ''}
+                  {(preGradeModal.gradedCount ?? 0) > 0 && ` · ${preGradeModal.gradedCount!.toLocaleString()} already graded`}
                 </span>
               )}
             </div>
@@ -2874,30 +2964,16 @@ setCreativeDirectorNote('');
                 states are plain rows; only states the user can act on (low
                 memory, downloads) carry colour. */}
             <div style={{ display:'flex', flexDirection:'column' }}>
-              <div style={{ display:'flex', gap:10, padding:'10px 0', borderBottom:`1px solid ${T.line}` }}>
-                <div style={{ width:6, height:6, borderRadius:'var(--r-round)',
-                  background: cloudStatus?.active ? T.ink3 : T.alarmWarn, flexShrink:0, marginTop:6 }}/>
-                <div style={{ flex:1, minWidth:0 }}>
-                  <div style={{ fontSize:'var(--text-sm)', color:T.ink }}>
-                    {cloudStatus?.active ? 'Cloud engine: connected' : 'Cloud engine: off'}
-                  </div>
-                  <div style={{ fontSize:'var(--text-xs)', color:T.ink3, lineHeight:'var(--leading-body)', marginTop:2 }}>
-                    {cloudStatus?.active
-                      ? 'Nothing to load on this computer — deep analysis, critiques and Story run in the cloud.'
-                      : 'Grading still works. Add an API key below for Deep Grade, critiques and Story.'}
-                  </div>
-                </div>
-              </div>
 
               {/* System-RAM readiness — is it clear to grade? (live, polled every 2 s).
                   clear / tight / critical maps onto quiet / warn / crit: "clear" is
                   the expected state and stays neutral; only the two states the user
                   can act on carry a colour. */}
-              {(sysRam || graderStatus) && (() => {
+              {(sysRam || graderStatus) && !sysRam?.cloud_engine && (() => {
                 const r = ramReadiness(sysRam ?? graderStatus);
-                if (r.level === 'unknown') return null;
+                // Only worth a line when the user can act on it.
+                if (r.level === 'clear' || r.level === 'unknown') return null;
                 const row = {
-                  clear:    { col:T.ink3,      text:`System memory clear — ${r.free?.toFixed(1)} GB free, plenty of headroom for a full cull.` },
                   tight:    { col:T.alarmWarn, text:`System memory tight — ${r.free?.toFixed(1)} GB free. Grading will run, but closing a few apps gives the best results.` },
                   critical: { col:T.alarmWarn, text:`Low system memory — only ${r.free?.toFixed(1)} GB free. Grading still runs safely (Windows pages idle apps out), just a little slower; closing a few apps restores full speed.` },
                 }[r.level]!;
@@ -2905,7 +2981,7 @@ setCreativeDirectorNote('');
                   <div style={{ display:'flex', gap:10, padding:'10px 0', borderBottom:`1px solid ${T.line}` }}>
                     <div style={{ width:6, height:6, borderRadius:'var(--r-round)', background:row.col, flexShrink:0, marginTop:6 }}/>
                     <div style={{ flex:1, minWidth:0, fontSize:'var(--text-sm)', lineHeight:'var(--leading-body)',
-                      color: r.level === 'clear' ? T.ink2 : row.col }}>{row.text}</div>
+                      color: row.col }}>{row.text}</div>
                   </div>
                 );
               })()}
@@ -2928,20 +3004,12 @@ setCreativeDirectorNote('');
               })()}
 
               {/* Pipeline calibration warmup status */}
-              {graderStatus?.warmup_running && (
+              {graderStatus?.warmup_running && !sysRam?.cloud_engine && (
                 <div style={{ display:'flex', gap:10, padding:'10px 0', borderBottom:`1px solid ${T.line}` }}>
                   <div style={{ width:9, height:9, borderRadius:'var(--r-round)', border:`2px solid ${T.ink3}`, borderTopColor:'transparent', animation:'spin .8s linear infinite', flexShrink:0, marginTop:4 }}/>
                   <div style={{ flex:1, minWidth:0 }}>
                     <div style={{ fontSize:'var(--text-sm)', color:T.ink }}>Calibrating pipeline…</div>
                     <div style={{ fontSize:'var(--text-xs)', color:T.ink3, lineHeight:'var(--leading-body)', marginTop:2 }}>Warming CUDA kernels on your best photos — Start Culling unlocks when done.</div>
-                  </div>
-                </div>
-              )}
-              {graderStatus?.warmup_done && !graderStatus?.warmup_running && (
-                <div style={{ display:'flex', gap:10, padding:'10px 0', borderBottom:`1px solid ${T.line}` }}>
-                  <div style={{ width:6, height:6, borderRadius:'var(--r-round)', background:T.ink3, flexShrink:0, marginTop:6 }}/>
-                  <div style={{ flex:1, minWidth:0, fontSize:'var(--text-sm)', color:T.ink3, lineHeight:'var(--leading-body)' }}>
-                    Pipeline calibrated — first cull of this session will be fast.
                   </div>
                 </div>
               )}
@@ -2951,19 +3019,25 @@ setCreativeDirectorNote('');
             <div style={{ display:'flex', flexDirection:'column', gap:16 }}>
               {/* Re-grade scope */}
               <div>
-                <div className="t-label" style={{ marginBottom:6 }}>Re-grade</div>
+                <div className="t-label" style={{ marginBottom:6 }}>What to grade</div>
                 <Segmented
                   value={rescanAll ? 'all' : 'new'}
                   onChange={v => setRescanAll(v === 'all')}
                   options={[
-                    { value: 'all', label: 'Re-grade everything' },
                     { value: 'new', label: 'New photos only' },
+                    { value: 'all', label: 'Everything again' },
                   ]}
                 />
                 <p className="text-xs text-ink-3" style={{ marginTop:6 }}>
-                  {rescanAll
-                    ? `Every photo in the gallery${preGradeModal && preGradeModal.photoCount > 0 ? ` — ${preGradeModal.photoCount.toLocaleString()} photos` : ''} — re-runs the full pipeline.`
-                    : 'Already-graded photos are skipped — only new additions are scored.'}
+                  {(() => {
+                    const total = preGradeModal?.photoCount ?? 0;
+                    const done = preGradeModal?.gradedCount ?? 0;
+                    if (rescanAll) return `All ${total.toLocaleString()} photos are graded again; their current grades are replaced.`;
+                    const todo = Math.max(total - done, 0);
+                    return todo === 0
+                      ? 'Every photo here is already graded — nothing new to grade.'
+                      : `${todo.toLocaleString()} new photo${todo === 1 ? '' : 's'} will be graded${done ? `; ${done.toLocaleString()} already graded are kept` : ''}.`;
+                  })()}
                 </p>
               </div>
 
@@ -3006,21 +3080,25 @@ setCreativeDirectorNote('');
             <div style={{ paddingTop:12, borderTop:`1px solid ${T.line}` }}>
               <Switch checked={deepGrade} onChange={onDeepGradeChange}
                 disabled={!cloudStatus?.active}
-                title="Off: fast local grading only. On (default with the cloud model): each photo is also read in detail by the cloud model — more nuanced, no extra memory on this machine."
+                title="Off by default. On: each photo is also read in detail by the cloud model, charged per photo from your cloud budget."
                 label="Deep grade"
                 description={cloudStatus?.active
-                  ? 'On: each photo is also read in detail in the cloud — a fraction of a cent per photo, no extra memory here.'
-                  : 'Needs cloud processing (below).'} />
+                  ? 'A written read of each photo by the cloud model. Adds a charge per photo; it has not proved more accurate than the standard grade.'
+                  : 'Needs the cloud model — set it up in Cloud settings.'} />
             </div>
 
-            <CloudLLMSettings onStatus={setCloudStatus} />
+            <button type="button" onClick={() => { setPreGradeModal(null); setCloudModalOpen(true); }}
+              className="cursor-pointer self-start border-0 bg-transparent p-0 text-xs text-ink-3 underline-offset-2 hover:text-ink hover:underline">
+              Cloud settings…
+            </button>
 
-            {/* Actions */}
+            {/* Actions — pinned to the bottom so Start is never below the fold */}
             {(() => {
               const _localBusy = !cloudStatus?.active && (graderStatus?.qwen_loading || graderStatus?.qwen_download_pct != null);
               const _notReady = _localBusy || graderStatus?.warmup_running;
               return (
-                <div className="mt-1 flex justify-end gap-2">
+                <div className="mt-1 flex justify-end gap-2"
+                  style={{ position:'sticky', bottom:-28, background:T.surface, padding:'12px 0 28px', marginBottom:-28, borderTop:`1px solid ${T.line}` }}>
                   <Button onClick={() => setPreGradeModal(null)}>
                     Cancel
                   </Button>
@@ -3029,13 +3107,16 @@ setCreativeDirectorNote('');
                       variant sitting next to a bordered one. */}
                   <Button
                     variant="solid"
-                    disabled={!!_notReady || loading}
+                    disabled={!!_notReady || loading
+                      || (!rescanAll && (preGradeModal?.photoCount ?? 0) > 0 && (preGradeModal?.gradedCount ?? 0) >= (preGradeModal?.photoCount ?? 0))}
                     autoFocus
                     onClick={() => { setPreGradeModal(null); handleGrade(rescanAll, true); }}
                     icon={_notReady
                       ? <span style={{ width:10, height:10, borderRadius:'var(--r-round)', border:'2px solid currentColor', borderTopColor:'transparent', animation:'spin .8s linear infinite' }}/>
                       : undefined}>
-                    {_localBusy ? 'Loading Engine…' : graderStatus?.warmup_running ? 'Calibrating…' : 'Start Culling'}
+                    {_localBusy ? 'Loading Engine…' : graderStatus?.warmup_running ? 'Calibrating…'
+                      : (!rescanAll && (preGradeModal?.photoCount ?? 0) > 0 && (preGradeModal?.gradedCount ?? 0) >= (preGradeModal?.photoCount ?? 0)) ? 'Nothing new to grade'
+                      : 'Start grading'}
                   </Button>
                 </div>
               );
@@ -3112,16 +3193,11 @@ setCreativeDirectorNote('');
       <ConnectionBanner lost={connLost} attempts={connAttempts} />
       <AppHeader
         folder={folder}
-        foldersCount={folders.length}
+        foldersCount={presentFolderCount || folders.length}
         photosCount={photos.length}
         isDone={isDone}
         isGrading={isGrading}
         mainTab={mainTab}
-        setMainTab={setMainTab}
-        setLoupeMode={setLoupeMode}
-        dupCount={dupStats.totalDups}
-        madeCount={creativeMadeCount}
-        cloudStatus={cloudStatus}
         onOpenCloudSettings={handleOpenCloudSettings}
         graderStatus={graderStatus}
         sysRam={sysRam}
@@ -3139,7 +3215,28 @@ setCreativeDirectorNote('');
         onStartGrade={handleStartGradeModal}
         gradeProgressDisplay={gradeProgressDisplay}
         gradeEtaSecs={gradeEtaSecs}
-      />
+        matchRate={matchRate}
+      >
+        {mainTab === 'gallery' && isDone && (
+          <GalleryFilterBar
+            filterGrade={filterGrade}
+            setFilterGrade={setFilterGrade}
+            picks={picks}
+            mids={mids}
+            rejects={rejects}
+            sortScore={sortScore}
+            onCycleSort={handleCycleSort}
+            filterStars={filterStars}
+            setFilterStars={setFilterStars}
+            starCounts={starCounts}
+            filterFaces={filterFaces}
+            setFilterFaces={setFilterFaces}
+            faceCounts={faceCounts}
+            loupeMode={loupeMode}
+            setLoupeMode={setLoupeMode}
+          />
+        )}
+      </AppHeader>
 
       {/* Progress hairline — flush under header, visible only while loading or grading. */}
       {(listLoading || isGrading) && (
@@ -3174,7 +3271,7 @@ setCreativeDirectorNote('');
                     run to run — showing it explains why speed/results vary. */}
                 {gradeQuality && (
                   <span title={`Analysis quality for this run: ${gradeQuality}`}
-                        style={{ fontStyle:'normal', fontSize:'var(--text-xs)', letterSpacing:'var(--track-label)', textTransform:'uppercase',
+                        style={{ fontStyle:'normal', fontSize:'var(--text-xs)', 
                                  color:T.ink2, border:`1px solid ${T.line}`, borderRadius:'var(--r-sm)',
                                  padding:'1px 5px', fontWeight:600 }}>
                     {gradeQuality}
@@ -3204,32 +3301,39 @@ setCreativeDirectorNote('');
       </div>
       )}
 
-      {/* ── Gallery filter & view bar (components/chrome/GalleryFilterBar.tsx) ── */}
-      {mainTab === 'gallery' && isDone && (
-        <GalleryFilterBar
-          filterGrade={filterGrade}
-          setFilterGrade={setFilterGrade}
-          picks={picks}
-          mids={mids}
-          rejects={rejects}
-          sortScore={sortScore}
-          onCycleSort={handleCycleSort}
-          filterStars={filterStars}
-          setFilterStars={setFilterStars}
-          starCounts={starCounts}
-          filterFaces={filterFaces}
-          setFilterFaces={setFilterFaces}
-          faceCounts={faceCounts}
-          matchRate={matchRate}
-          graderUsed={graderUsed}
-          loupeMode={loupeMode}
-          setLoupeMode={setLoupeMode}
-        />
+      <div className="flex min-h-0 flex-1">
+      {isDone && (
+        <AppRail mainTab={mainTab}
+          setMainTab={(id) => { setMainTab(id); if (id === 'gallery') setLoupeMode('loupe'); }}
+          dupCount={dupStats.totalDups} madeCount={creativeMadeCount} />
       )}
-
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {/* ── Body ───────────────────────────────────────────────── */}
       {mainTab === 'gallery' ? (
         <div style={{ flex:1, display:'flex', flexDirection:'column', overflow:'hidden', minHeight:0 }}>
+
+          {/* Missing photos: a small corner note, not a full-width banner
+              (2026 reskin) — it's library housekeeping, not the task at hand. */}
+          {missingCount > 0 && !missingNoteHidden && (
+            <div role="status" className="elev-2 fixed bottom-8 right-4 z-40 flex max-w-sm items-center gap-2 rounded-lg border border-line bg-surface py-2 pl-3 pr-2 text-sm text-ink-2">
+              <ImageOff size={14} className="shrink-0 text-ink-3"/>
+              <span className="flex-1" title="Moved, renamed, or on a drive that isn't plugged in. Their grades are kept.">
+                <span className="t-num">{missingCount}</span> photo{missingCount === 1 ? '' : 's'} not found
+              </span>
+              <button onClick={() => openBrowserAs('relink')}
+                className="cursor-pointer rounded-md border-0 bg-raised px-2 py-1 text-xs text-ink hover:bg-raised-hover">
+                Find…
+              </button>
+              <button onClick={handleRemoveMissing}
+                className="cursor-pointer rounded-md border-0 bg-transparent px-2 py-1 text-xs text-ink-3 hover:text-ink">
+                Remove
+              </button>
+              <button onClick={() => setMissingNoteHidden(true)} aria-label="Hide this note"
+                className="cursor-pointer rounded-md border-0 bg-transparent p-1 text-ink-3 hover:text-ink">
+                <X size={13}/>
+              </button>
+            </div>
+          )}
 
           {/* Middle row: grid view OR loupe (preview + right panel) */}
           <div style={{ flex:1, display:'flex', minHeight:0, overflow:'hidden' }}>
@@ -3248,7 +3352,7 @@ setCreativeDirectorNote('');
                 onCreateSequence={handleCreateFromSelection}
                 onAutoSequence={handleGenerate}
                 nicheDetecting={nicheDetecting}
-                dupesCount={redacted.size}
+                dupesCount={dupesShown}
                 showDuplicates={showDuplicates}
                 onToggleDupes={handleToggleDupes}
                 shownCount={filteredPhotos.length}
@@ -3323,7 +3427,7 @@ setCreativeDirectorNote('');
               reasoningOverlayUrl={reasoningOverlayUrl} buildReasoningFromBreakdown={buildReasoningFromBreakdown}
               infoTab={infoTab} setInfoTab={(v: string) => setInfoTab(v as typeof infoTab)}
               selectedIds={selectedIds} setSelectedIds={setSelectedIds}
-              handleCopyPath={handleCopyPath} handleSetStars={handleSetStars} setMainTab={(v: string) => setMainTab(v as typeof mainTab)} copied={copied}
+              handleCopyPath={handleCopyPath} handleSetStars={handleSetStars} handleTeachGrade={handleTeachGrade} setMainTab={(v: string) => setMainTab(v as typeof mainTab)} copied={copied}
               onFindPerson={handleFindPerson}
               handleGenerate={handleGenerate} handleCreateFromSelection={handleCreateFromSelection}
               hasPrev={hasPrev} hasNext={hasNext} selIdx={selIdx} filteredPhotos={filteredPhotos}
@@ -3338,7 +3442,7 @@ setCreativeDirectorNote('');
           <div style={{ flexShrink:0, background:T.surface, borderTop:`1px solid ${T.line}`, display:'flex', flexDirection:'column' }}>
             <div style={{ height:20, flexShrink:0, display:'flex', alignItems:'center', justifyContent:'space-between', padding:'0 12px', borderBottom:`1px solid ${T.line}` }}>
               <div style={{ display:'flex', alignItems:'center', gap:8 }}>
-                <span style={{ fontSize:'var(--text-xs)', color:T.ink3, fontWeight:600, letterSpacing:'var(--track-label)', textTransform:'uppercase' }}>Library</span>
+                <span style={{ fontSize:'var(--text-xs)', color:T.ink3, fontWeight:600 }}>Library</span>
                 {/* Tweaks toggle */}
                 <button title="Filmstrip settings" onClick={() => setShowTweaks(v => !v)}
                   style={{ display:'flex', alignItems:'center', justifyContent:'center', width:18, height:16, cursor:'pointer', background:showTweaks ? T.raisedHover : 'transparent', color:showTweaks ? T.ink : T.ink3, border:'none', borderRadius:'var(--r-sm)', transition:'all .25s cubic-bezier(.2,0,0,1)' }}>
@@ -3348,8 +3452,8 @@ setCreativeDirectorNote('');
               <span style={{ fontSize:'var(--text-xs)', color:T.ink3, fontVariantNumeric:'tabular-nums', display:'flex', alignItems:'center', gap:5 }}>
                 {isGrading && <span style={{ display:'inline-block', width:5, height:5, border:`1.5px solid ${T.ink3}`, borderTopColor:'transparent', borderRadius:'var(--r-round)', animation:'spin .8s linear infinite' }}/>}
                 {isDone
-                  ? <><span style={{ color:T.gradeStrong }}>{picks} picks</span>{'  ·  '}<span style={{ color:T.gradeWeak }}>{rejects} rejects</span>{'  ·  '}{photos.length} total</>
-                  : `${photos.length} photos`}
+                  ? <><span style={{ color:T.gradeStrong }}>{picks} picks</span>{'  ·  '}<span style={{ color:T.gradeWeak }}>{rejects} rejects</span>{'  ·  '}{countable.length} total</>
+                  : `${countable.length} photos`}
               </span>
             </div>
             {/* Tweaks panel */}
@@ -3426,14 +3530,22 @@ setCreativeDirectorNote('');
         </Suspense>
         </ErrorBoundary>
       ) : null}
+      </div>
+      </div>
 
       {/* ── Status bar ─────────────────────────────────────────── */}
       <div className="flex h-6 shrink-0 items-center gap-4 border-t border-line bg-surface px-3">
         <span className="t-num flex-1 truncate text-xs text-ink-2">
           {sel ? sel.path.split(/[\\/]/).pop() : 'Open a folder to begin'}
         </span>
-        <div className="flex shrink-0 gap-3">
-          {[['⌘K','Commands'],['← →','Navigate'],['1–5','Rate'],['0','Clear'],['X','Used'],['G','Grid'],['E','Loupe']].map(([k, a]) => (
+        {graderUsed && (
+          <span className="shrink-0 text-xs text-ink-3">
+            {graderUsed === 'deep' ? 'Deep grade' : graderUsed === 'scan' ? 'Quick grade' : 'Standard grade'}
+          </span>
+        )}
+        <CloudPill cloudStatus={cloudStatus} onOpenCloudSettings={handleOpenCloudSettings} />
+        <div className="hidden shrink-0 gap-3 xl:flex">
+          {[[`${IS_MAC ? '⌘' : 'Ctrl+'}K`,'Commands'],['← →','Navigate'],['1–5','Rate'],['0','Clear'],['X','Used'],['G','Grid'],['E','Loupe']].map(([k, a]) => (
             <KbdHint key={k} keys={k} label={a}/>
           ))}
         </div>
@@ -3442,7 +3554,10 @@ setCreativeDirectorNote('');
       {/* ── Folder browser modal ────────────────────────────────── */}
       {/* ── Command palette (⌘K / Ctrl-K) — the keyboard's complete control
               surface. Self-registering listener; App only supplies actions. ── */}
-      <CommandPalette actions={[
+      <CommandPalette
+        photos={palettePhotos}
+        onPhoto={id => { setMainTab('gallery'); setSelId(id); setLoupeMode('loupe'); }}
+        actions={[
         { id: 'grade',    label: 'Grade folder',     group: 'Grade', hint: 'run the grader',                 run: () => { void handleGrade(); } },
         { id: 'loupe',    label: 'Open loupe',       group: 'View',  kbd: 'E', hint: 'view current',         run: () => setLoupeMode('loupe') },
         { id: 'grid',     label: 'Back to grid',     group: 'View',  kbd: 'G', hint: 'contact sheet',        run: () => setLoupeMode('grid') },
@@ -3476,6 +3591,7 @@ setCreativeDirectorNote('');
           onAddFolders={async (fs) => { for (const nf of fs) await handleAddFolder(nf); setMainTab('gallery'); }}
           onAddImages={(paths) => { addPhotosByPath(paths); setMainTab('gallery'); }}
           onUseFolder={() => {
+            if (browserMode === 'relink') { handleRelink(bPath); return; }
             setFolder(bPath); setPhotos([]); setSelId(null); setFolders([]);
             setWholeFolders(new Set()); setPickedPaths(new Set());
           }}

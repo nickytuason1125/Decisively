@@ -1,0 +1,16 @@
+# Decisively
+
+> Decisively grades every photo in a shoot as Strong, Mid or Weak and ranks the keepers. It is paid per shoot from a prepaid wallet that never expires, not by monthly subscription. Desktop apps for macOS (Apple Silicon) and Windows (x64); a command line and MCP server for AI agents.
+
+## For agents
+
+- [SKILL.md](https://firstcut.app/SKILL.md): setup, commands (quote, run, contest-pack, wallet, mcp), spending caps and exit codes
+- [Rate card](https://api.firstcut.app/v1/rate-card): current prices as JSON, in cents
+
+## Pages
+
+- [Pricing and savings calculator](https://firstcut.app/#pricing): what a year of shoots costs
+- [Contest directory](https://firstcut.app/contests/): contests, jury styles and downloadable briefs for `firstcut contest-pack`
+- [Switching from Aftershoot](https://firstcut.app/switch/): how to compare the two and the switching bonus
+- [Sprint](https://firstcut.app/sprint/): grade photos from a phone browser
+- [Wallet](https://firstcut.app/dashboard/): balance, top-ups and access tokens (sign-in required)

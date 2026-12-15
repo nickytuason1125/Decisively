@@ -1,4 +1,4 @@
-# FirstCut — System Architecture
+# Decisively — System Architecture
 
 > Lead Systems Architect Reference — generated 2026-05-26
 >
@@ -12,7 +12,7 @@
 1. [System Overview](#1-system-overview)
 2. [Model Stack](#2-model-stack)
 3. [Life of a Single Photograph](#3-life-of-a-single-photograph)
-4. [DPO Star Rating Feedback Loop](#4-dpo-star-rating-feedback-loop)
+4. [Taught-Grade Feedback Loop](#4-taught-grade-feedback-loop)
 5. [Eye Feature Rendering Layer](#5-eye-feature-rendering-layer)
 6. [PDF RAG Aesthetic Rubric](#6-pdf-rag-aesthetic-rubric)
 7. [NSGA-III Story Sequencer](#7-nsga-iii-story-sequencer)
@@ -181,16 +181,19 @@ measurements, and `eye_overlay_url` paths for the frontend overlay toggle.
 
 ---
 
-## 4. DPO Star Rating Feedback Loop
+## 4. Taught-Grade Feedback Loop
+
+Stars are display, sort and filter marks only (`POST /api/personal/star`,
+`src/sort_stars.py`); they never change a grade and never train anything. Teaching is the
+Strong / Mid / Weak buttons.
 
 ```
-User clicks 4 stars on a photo
+User presses Strong / Mid / Weak on a photo
         |
         v
-handleSetStars()  -->  POST /api/personal/star  { path, stars }
+POST /api/personal/grade  { path, grade }     (grade: null clears)
                                 |
-                        server.py resolves star -> grade label
-                        (5 stars / 4 stars -> Strong, 3 stars -> Mid, 2/1 -> Weak)
+                        stored in ratings_store as 5 / 3 / 1
                                 |
                         +-------+------------------------------------------+
                         |  PersonalHead.update() (immediate)               |
@@ -465,7 +468,7 @@ python calibrate_backend.py --dry-run   # preview without writing
 | `src/pdf_rag.py` | PDF ingestion, DeepSeek-R1-8B concept extraction, cache management |
 | `calibrate_backend.py` | IQR-filtered threshold calibration from manifest telemetry |
 | `canvas_renderer.py` | Final story canvas composition (reads calibration_telemetry.json) |
-| `frontend/src/App.tsx` | React UI: gallery, detail panel, star rating, eye toggle, RAG upload |
+| `frontend/src/App.tsx` | React UI: gallery, detail panel, grade buttons, star marks, eye toggle, RAG upload |
 | `cache/rag_concepts.json` | Live RAG phrase store (cleared on upload/clear) |
 | `cache/personal_head.pt` | Trained PersonalHead weights |
 | `cache/dpo_prefs.db` | SQLite DPO preference queue |

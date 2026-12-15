@@ -1,6 +1,6 @@
 # Third-party notices
 
-FirstCut is assembled from third-party libraries and pre-trained model weights.
+Decisively is assembled from third-party libraries and pre-trained model weights.
 This file inventories them. It exists because the app is headed for public
 download, and a download distributes — or causes the user's machine to fetch —
 every item below.
@@ -58,7 +58,7 @@ for a specific reason:
   under **$10,000,000**. Redistribution terms are otherwise standard Apache —
   ship the licence, mark modified files, retain notices. This is a real
   condition, not a formality: it is fine today and becomes a problem exactly if
-  FirstCut succeeds, which is the worst moment to discover it.
+  Decisively succeeds, which is the worst moment to discover it.
 
   The alternative already tested is **Qwen3-4B** (`bartowski/Qwen_Qwen3-4B-GGUF`,
   plain Apache-2.0, no cap). It is more accurate — 6/6 against 5/6 on the same

@@ -39,7 +39,14 @@ export type PaletteAction = {
   run: () => void;
 };
 
-export function CommandPalette({ actions }: { actions: PaletteAction[] }) {
+/** Photos the palette can jump to by file name (UX audit #10). */
+export type PalettePhoto = { id: string; name: string; hint?: string };
+
+export function CommandPalette({ actions, photos = [], onPhoto }: {
+  actions: PaletteAction[];
+  photos?: PalettePhoto[];
+  onPhoto?: (id: string) => void;
+}) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [idx, setIdx] = useState(0);
@@ -71,7 +78,12 @@ export function CommandPalette({ actions }: { actions: PaletteAction[] }) {
   const hits = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return actions;
-    return actions.filter(a => {
+    // Photos match on a plain substring of the file name, at most 8 shown.
+    const photoHits: PaletteAction[] = q.length < 2 || !onPhoto ? [] : photos
+      .filter(p => p.name.toLowerCase().includes(q))
+      .slice(0, 8)
+      .map(p => ({ id: `photo:${p.id}`, label: p.name, hint: p.hint, group: 'Photos', run: () => onPhoto(p.id) }));
+    return [...actions.filter(a => {
       const t = a.label.toLowerCase();
       let i = 0;
       for (const ch of q) {
@@ -80,8 +92,8 @@ export function CommandPalette({ actions }: { actions: PaletteAction[] }) {
         i += 1;
       }
       return true;
-    });
-  }, [actions, query]);
+    }), ...photoHits];
+  }, [actions, query, photos, onPhoto]);
 
   /* Group hits cleanly so a group heading is never duplicated or empty. */
   const rows = useMemo(() => {
@@ -148,7 +160,7 @@ export function CommandPalette({ actions }: { actions: PaletteAction[] }) {
               else if (e.key === 'Enter') { e.preventDefault(); commit(hits[idx]); }
               else if (e.key === 'Escape') { e.preventDefault(); setOpen(false); }
             }}
-            placeholder="Search commands…"
+            placeholder="Search commands and photos…"
             aria-label="Command search"
             /* The global :focus-visible ring is suppressed HERE and only here.
                It out-specifies Tailwind's `outline-none` (both are one class,
@@ -165,7 +177,7 @@ export function CommandPalette({ actions }: { actions: PaletteAction[] }) {
         <div ref={listRef} className="max-h-palette overflow-y-auto py-2">
           {hits.length === 0 && (
             <div className="px-4 py-3 text-sm text-ink-3">
-              No command matches <span className="text-ink-2">{query}</span>
+              No command or photo matches <span className="text-ink-2">{query}</span>
             </div>
           )}
 
@@ -211,7 +223,7 @@ export function CommandPalette({ actions }: { actions: PaletteAction[] }) {
           <KbdHint keys="esc" label="Close"/>
           <span className="flex-1"/>
           <span className="text-xs text-ink-3">
-            <span className="t-num">{hits.length}</span> of <span className="t-num">{actions.length}</span>
+            <span className="t-num">{hits.length}</span> result{hits.length === 1 ? '' : 's'}
           </span>
         </div>
       </div>

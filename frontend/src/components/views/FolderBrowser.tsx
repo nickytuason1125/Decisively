@@ -11,8 +11,25 @@ import { applyClick } from '../../lib/rangeSelect';
 /* Native-feeling explorer for picking the working folder. Extracted
  * verbatim from App.tsx during the views split; all state stays owned
  * by App and arrives through props. */
-export function FolderBrowser({ mode, bPath, setBPath, bFolders, bImages, bSelFolders, setBSelFolders, bSelImages, setBSelImages, loading, onNavigate, onGoUp, onFolderClick, onAddFolders, onAddImages, onUseFolder, onClose }: {
-  mode: 'add' | 'open';
+/* Windows profile and system folders a photographer never wants to browse
+ * (UX audit #14: the picker used to open in C:\Users listing "Default",
+ * "WDAGUtilityAccount" …). Names starting with $ or . are hidden too. */
+const SYSTEM_FOLDERS = new Set([
+  'all users', 'default', 'default user', 'defaultaccount', 'wdagutilityaccount',
+  'guest', 'public', 'system volume information', 'recovery', 'perflogs',
+  'msocache', 'config.msi', 'documents and settings', 'appdata',
+]);
+const isSystemFolder = (p: string) => {
+  const name = (p.split(/[\\/]/).pop() ?? '').toLowerCase();
+  // '%USERPROFILE%'-style names are unexpanded variables some installers create.
+  return name.startsWith('$') || name.startsWith('.') || name.startsWith('%') || SYSTEM_FOLDERS.has(name);
+};
+
+const TITLES = { open: 'Choose a photo folder', add: 'Add photos or folders', relink: 'Find your missing photos' };
+const ACTIONS = { open: 'Use folder', add: 'Add', relink: 'Look in this folder' };
+
+export function FolderBrowser({ mode, bPath, setBPath, bFolders: allFolders, bImages, bSelFolders, setBSelFolders, bSelImages, setBSelImages, loading, onNavigate, onGoUp, onFolderClick, onAddFolders, onAddImages, onUseFolder, onClose }: {
+  mode: 'add' | 'open' | 'relink';
   bPath: string;
   setBPath: (p: string) => void;
   bFolders: string[];
@@ -38,6 +55,28 @@ export function FolderBrowser({ mode, bPath, setBPath, bFolders, bImages, bSelFo
    * without typing the path by hand. /api/places answers both. */
   const [places, setPlaces] = useState<{ label: string; path: string }[]>([]);
   const [drives, setDrives] = useState<{ label: string; path: string }[]>([]);
+  const bFolders = allFolders.filter(f => !isSystemFolder(f));
+  // The path bar is a real field: type or paste a path, press Enter.
+  const [typed, setTyped] = useState(bPath);
+  useEffect(() => { setTyped(bPath); }, [bPath]);
+  // Escape closes the picker (it didn't). In the path field, Escape first
+  // reverts the typing; a second press closes.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const t = e.target as HTMLElement | null;
+      if (t?.tagName === 'INPUT' && (t as HTMLInputElement).value !== bPath) return;
+      onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose, bPath]);
+  // No remembered folder yet: start in Pictures rather than C:\Users.
+  useEffect(() => {
+    if (bPath || !places.length) return;
+    const start = places.find(p => /pictures|photos/i.test(p.label)) ?? places[0];
+    setBPath(start.path); onNavigate(start.path);
+  }, [places, bPath, setBPath, onNavigate]);
 
   useEffect(() => {
     let cancelled = false;
@@ -69,9 +108,12 @@ export function FolderBrowser({ mode, bPath, setBPath, bFolders, bImages, bSelFo
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4">
-      <div className="flex h-[82vh] w-full max-w-[640px] flex-col overflow-hidden rounded-md border border-line-strong bg-surface shadow-lg">
+      {/* A real modal: the gallery's shortcuts yield to any aria-modal dialog,
+          so 1-5 here can no longer star the photo behind it (re-audit #18). */}
+      <div role="dialog" aria-modal="true" aria-label={TITLES[mode]}
+        className="flex h-[82vh] w-full max-w-[640px] flex-col overflow-hidden rounded-md border border-line-strong bg-surface shadow-lg">
         <div className="flex shrink-0 items-center justify-between border-b border-line px-4 py-3">
-          <span className="t-label">Choose a photo folder</span>
+          <span className="t-label">{TITLES[mode]}</span>
           <button onClick={onClose} aria-label="Close"
             className="cursor-pointer rounded-sm border-0 bg-transparent p-1 text-ink-3 transition-colors duration-fast ease hover:bg-raised hover:text-ink">
             <X size={16}/>
@@ -80,9 +122,16 @@ export function FolderBrowser({ mode, bPath, setBPath, bFolders, bImages, bSelFo
 
         <div className="flex shrink-0 items-center gap-2 border-b border-line bg-well px-3 py-2">
           <Button size="sm" onClick={onGoUp} icon={<ArrowUp size={11}/>}>Up</Button>
-          <span className="t-num flex-1 truncate rounded-sm border border-line-strong bg-raised px-2 py-1 text-xs text-ink-2">
-            {bPath}
-          </span>
+          <input
+            value={typed}
+            onChange={e => setTyped(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === 'Enter' && typed.trim()) { setBPath(typed.trim()); onNavigate(typed.trim()); }
+              if (e.key === 'Escape') setTyped(bPath);
+            }}
+            aria-label="Folder path — type or paste a path, then press Enter"
+            spellCheck={false}
+            className="t-num min-w-0 flex-1 rounded-sm border border-line-strong bg-raised px-2 py-1 text-xs text-ink-2 outline-none focus:border-ink-3 focus:text-ink"/>
           <Button
             size="sm"
             variant="solid"
@@ -109,7 +158,7 @@ export function FolderBrowser({ mode, bPath, setBPath, bFolders, bImages, bSelFo
             }}
             disabled={bImages.length===0 && bSelFolders.size===0}
             title={bImages.length === 0 && bSelFolders.size===0 ? 'This folder holds no images' : undefined}>
-            {mode === 'add' ? 'Add' : 'Use folder'}
+            {ACTIONS[mode]}
             {bSelImages.size > 0 ? (
               <span className="t-num ml-1 opacity-70">{bSelImages.size}</span>
             ) : bImages.length > 0 ? (
@@ -174,6 +223,7 @@ export function FolderBrowser({ mode, bPath, setBPath, bFolders, bImages, bSelFo
                       <div className="grid gap-1" style={{ gridTemplateColumns:'repeat(auto-fill, minmax(150px,1fr))' }}>
                         {bFolders.map((f, idx) => (
                           <button key={f} onClick={(e) => onFolderClick(e, f, idx)}
+                            aria-label={`Open folder ${f.split(/[\\/]/).pop()}`} title={f}
                             className={cn(
                               'flex cursor-pointer items-center gap-2 rounded-sm border px-3 py-2 text-left',
                               'transition-colors duration-fast ease',

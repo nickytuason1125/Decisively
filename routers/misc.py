@@ -189,9 +189,52 @@ def prewarm_current_catalog() -> None:
         pass
 
 
+_MISSING_CHECKED = {"t": 0.0}
+
+
+def _refresh_missing_flags() -> None:
+    """Flag photos whose file is gone (UX audit #2), at most every 30 s.
+    Rewrites the catalog only when a flag changes."""
+    now = time.monotonic()
+    if now - _MISSING_CHECKED["t"] < 30.0:
+        return
+    _MISSING_CHECKED["t"] = now
+    try:
+        import catalog_store
+        if _CATALOG_PATH.exists():
+            catalog_store.mark_missing(_CATALOG_PATH)
+    except Exception as exc:
+        print(f"[catalog] missing check skipped: {exc}")
+
+
+@router.post("/api/catalog/remove-missing")
+async def remove_missing_photos():
+    """Remove photos whose file can't be found. The previous catalog is kept as
+    catalog.json.bak.1."""
+    import catalog_store
+    _MISSING_CHECKED["t"] = 0.0
+    await run_in_threadpool(_refresh_missing_flags)
+    n = await run_in_threadpool(catalog_store.remove_missing, _CATALOG_PATH)
+    return {"removed": n}
+
+
+@router.post("/api/catalog/relink")
+async def relink_missing_photos(payload: dict):
+    """Point missing photos at a folder they were moved to, matched by file name."""
+    import catalog_store
+    folder = str(payload.get("folder") or "").strip()
+    if not folder or not os.path.isdir(folder):
+        raise HTTPException(400, "Choose a folder that exists")
+    _MISSING_CHECKED["t"] = 0.0
+    await run_in_threadpool(_refresh_missing_flags)
+    n = await run_in_threadpool(catalog_store.relink, folder, _CATALOG_PATH)
+    return {"relinked": n}
+
+
 @router.get("/api/catalog")
 async def get_catalog(full: bool = False):
     _DATA_DIR, _atomic_write_text, analyzer = _impl()
+    await run_in_threadpool(_refresh_missing_flags)
     # Fallback: a failed re-grade moves the live catalog to .pre-regrade.bak.
     # Serving the backup here keeps Resume working after a failed re-grade
     # instead of reporting an empty history.
@@ -232,9 +275,19 @@ async def get_catalog(full: bool = False):
             _FACE_WIRE_KEYS = ("faces_detected", "subject_in_focus",
                                "focus_ratio", "largest_face_frac")
 
+            # Rows saved before stars and teaching were split (2026-12-15)
+            # have no `taught` flag: derive it from the teaching labels.
+            try:
+                import ratings_store as _rs_t
+                _labels = _rs_t.load()
+            except Exception:
+                _labels = {}
+
             def _slim_photo(p: dict) -> dict:
                 q = {k: v for k, v in p.items()
                      if k not in ("breakdown", "reasoning_log", "face")}
+                if "taught" not in q:
+                    q["taught"] = bool(_labels.get(p.get("path")))
                 f = p.get("face")
                 if isinstance(f, dict):
                     q["face"] = {k: f[k] for k in _FACE_WIRE_KEYS if k in f}
@@ -280,8 +333,14 @@ async def get_photo_detail(path: str = ""):
     try:
         # Cached parse — was a full 55 MB re-read per selection (~1 s).
         data = _load_catalog_cached() or {}
-        entry = next((p for p in data.get("photos", [])
-                      if p.get("path") == path), None)
+        # The frontend sends forward slashes; the catalog stores backslashes.
+        # An exact match missed every photo, so Breakdown ran on an empty
+        # breakdown and showed the same generic findings for all of them.
+        from catalog_store import _norm
+        want = _norm(path)
+        photos = data.get("photos", [])
+        entry = next((p for p in photos if p.get("path") == path), None) \
+            or next((p for p in photos if _norm(p.get("path") or "") == want), None)
         return JSONResponse({"exists": entry is not None, "photo": entry},
                             headers=_NO_CACHE_HEADERS)
     except Exception:
@@ -299,6 +358,7 @@ async def save_catalog(payload: dict):
     # otherwise every save would permanently erase them. Incoming fields
     # always win; only ABSENT keys fall back to the stored value.
     existing: dict = {}
+    old: dict = {}
     try:
         # Cached parse — the merge no longer re-reads 55 MB per save.
         old = _load_catalog_cached() or {}
@@ -328,7 +388,13 @@ async def save_catalog(payload: dict):
         row = {**prev, **p} if prev else p
         key = p.get("path") or id(p)
         by_path[key] = row
-    merged = list(by_path.values())
+    # A save only ADDS and UPDATES (2026-12-15). The gallery may hold one
+    # folder while the library holds hundreds; this save used to replace the
+    # library with whatever the gallery held, and opening one graded folder
+    # auto-saved 12 photos over 876. Removing photos goes through the explicit
+    # endpoints (/api/catalog/remove-missing, /api/catalog/clear).
+    merged = [p for path, p in existing.items() if path not in by_path] + list(by_path.values())
+    folders = list(dict.fromkeys([*old.get("folders", []), *folders]))
     _atomic_write_text(
         _CATALOG_PATH,
         json.dumps({

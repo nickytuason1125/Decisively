@@ -142,27 +142,88 @@ def mark_missing(path: Optional[Path] = None) -> int:
     photos = d.get("photos", [])
     if not photos:
         return 0
+    listing: dict = {}
+
+    def _present(fp: str) -> bool:
+        # One directory listing per folder instead of a stat per photo: an
+        # unplugged drive fails once, not once per photo.
+        folder, name = os.path.split(fp)
+        if folder not in listing:
+            try:
+                listing[folder] = {n.lower() for n in os.listdir(folder)}
+            except OSError:
+                listing[folder] = None
+        names = listing[folder]
+        return names is not None and name.lower() in names
+
     n_missing, changed = 0, False
     for ph in photos:
         fp = ph.get("path")
         if not fp:
             continue
-        gone = not os.path.exists(fp)
-        if gone:
-            n_missing += 1
-        if bool(ph.get("missing")) != gone:
+        gone = not _present(fp)
+        n_missing += gone
+        if ph.get("missing") is not gone:
             ph["missing"] = gone
             changed = True
     if changed:
-        payload = json.dumps({"photos": photos, "folders": d.get("folders", []),
-                              "saved_at": time.strftime("%Y-%m-%dT%H:%M:%S")},
-                             ensure_ascii=False, default=_np2py)
-        tmp = p.with_suffix(".json.tmp")
-        tmp.write_text(payload, encoding="utf-8")
-        tmp.replace(p)
+        _write(p, photos, d.get("folders", []), backup=False)
     print(f"[catalog] {n_missing}/{len(photos)} photos are missing on disk"
           + (" (flags updated)" if changed else ""))
     return n_missing
+
+
+def _write(p: Path, photos: list, folders: list, backup: bool) -> None:
+    payload = json.dumps({"photos": photos, "folders": folders,
+                          "saved_at": time.strftime("%Y-%m-%dT%H:%M:%S")},
+                         ensure_ascii=False, default=_np2py)
+    if backup:
+        _rotate_backups(p)
+    tmp = p.with_suffix(".json.tmp")
+    tmp.write_text(payload, encoding="utf-8")
+    tmp.replace(p)
+
+
+def remove_missing(path: Optional[Path] = None) -> int:
+    """Drop entries flagged missing (the user chose "Remove from library").
+    The previous catalog is kept as catalog.json.bak.1. Returns how many went."""
+    p = Path(path) if path else _default_path()
+    d = load(p)
+    photos = d.get("photos", [])
+    keep = [ph for ph in photos if not ph.get("missing")]
+    removed = len(photos) - len(keep)
+    if removed:
+        folders = list(dict.fromkeys(str(Path(ph["path"]).parent) for ph in keep if ph.get("path")))
+        _write(p, keep, folders, backup=True)
+        print(f"[catalog] removed {removed} missing photos from the library")
+    return removed
+
+
+def relink(new_folder: str, path: Optional[Path] = None) -> int:
+    """Point missing entries at files of the same name in `new_folder` (the user
+    moved or renamed the folder). Grades and ratings carry over. Returns how
+    many were found."""
+    p = Path(path) if path else _default_path()
+    d = load(p)
+    photos = d.get("photos", [])
+    try:
+        names = {n.lower(): n for n in os.listdir(new_folder)}
+    except OSError:
+        return 0
+    found = 0
+    for ph in photos:
+        if not ph.get("missing") or not ph.get("path"):
+            continue
+        real = names.get(os.path.basename(ph["path"]).lower())
+        if real:
+            ph["path"] = os.path.join(new_folder, real)
+            ph["missing"] = False
+            found += 1
+    if found:
+        folders = list(dict.fromkeys(str(Path(ph["path"]).parent) for ph in photos if ph.get("path")))
+        _write(p, photos, folders, backup=True)
+        print(f"[catalog] relinked {found} photos to {new_folder}")
+    return found
 
 
 def back_up(reason: str = "rebuild", path: Optional[Path] = None) -> bool:
@@ -198,6 +259,39 @@ def back_up(reason: str = "rebuild", path: Optional[Path] = None) -> bool:
 def _norm(p: str) -> str:
     """Windows hands the same folder back as C:\\Temp\\x and c:/temp/x."""
     return p.replace("\\", "/").rstrip("/").lower()
+
+
+_HEAVY_KEYS = ("breakdown", "reasoning_log", "embedding")
+
+
+def lookup(data: dict, paths) -> dict:
+    """Stored entries for `paths`, keyed by the caller's spelling of each path.
+
+    Used when a folder is opened, so photos graded before show their grades
+    instead of "Pending" (UX audit #3). Heavy per-photo fields are left out;
+    the frontend fetches them per photo when one is selected.
+    """
+    by_norm = {_norm(ph["path"]): ph for ph in (data or {}).get("photos", [])
+               if ph.get("path")}
+    out: dict = {}
+    for fp in paths:
+        ph = by_norm.get(_norm(fp))
+        if ph is None or ph.get("grade") in (None, "", "Pending"):
+            continue
+        row = {k: v for k, v in ph.items() if k not in _HEAVY_KEYS}
+        row["path"] = fp
+        row.pop("missing", None)
+        out[fp] = row
+    return out
+
+
+def ungraded(paths, path: Optional[Path] = None) -> list:
+    """The subset of `paths` with no grade in the catalog, order kept.
+    "New photos only" on the cloud path grades just these (UX audit #3)."""
+    p = Path(path) if path else _default_path()
+    have = {_norm(ph["path"]) for ph in load(p).get("photos", [])
+            if ph.get("path") and ph.get("grade") not in (None, "", "Pending")}
+    return [fp for fp in paths if _norm(fp) not in have]
 
 
 def purge_prefix(prefix: str, path: Optional[Path] = None) -> int:
@@ -299,15 +393,19 @@ def rebuild_from_lance(path: Optional[Path] = None,
     # survive any rebuild.
     try:
         import ratings_store
-        stars = ratings_store.load()
+        import sort_stars
+        stars = ratings_store.load()          # teaching labels → grade
+        sorting = sort_stars.all_stars()      # what the star widget shows
         hit = 0
         for ph in photos:
+            ph["stars"] = int(sorting.get(ph["path"], 0))
             s = stars.get(ph["path"])
             if s:
-                ph["stars"] = int(s); hit += 1
-                # Rated photos show YOUR grade, not the algorithm's bucket —
+                hit += 1
+                # Taught photos show YOUR grade, not the algorithm's bucket —
                 # see ratings_store.grade_for_stars.
                 _sg = ratings_store.grade_for_stars(s)
+                ph["taught"] = bool(_sg)
                 if _sg:
                     ph["grade"] = _sg
         if hit:

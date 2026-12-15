@@ -212,8 +212,11 @@ def _onnx_session(graph: str = ""):
     # used, so setting this on a machine without that wheel degrades to CPU
     # rather than failing. FIRSTCUT_ORT_PROVIDERS overrides the order.
     _order = _PROFILE.ort_providers
-    _have = ort.get_available_providers()
-    prov = [p for p in _order if p in _have] or ["CPUExecutionProvider"]
+    import runtime_config as _rc
+    _sel = _rc.select_providers(_order, ort.get_available_providers())
+    prov = _sel["providers"]
+    if _sel["cpu_fallback"]:
+        print(f"[encode_worker] {_sel['code']}: {_sel['reason']}", flush=True)
     # ── Hard CPU kill-switch (read via os.environ directly) ──────────────────
     # FIRSTCUT_ORT_PROVIDERS goes through setting()/profile, which spawned
     # workers may not see; this one is read straight from the process env so a

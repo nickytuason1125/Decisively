@@ -1,7 +1,7 @@
 # Security Policy
 
 ## Threat model
-FirstCut is a local, offline desktop app. The backend binds to `127.0.0.1`
+Decisively is a local desktop app that can optionally use a cloud grading engine. The backend binds to `127.0.0.1`
 only and is not designed to be exposed to a network. Do not pass `--host 0.0.0.0`
 or put it behind a public reverse proxy.
 

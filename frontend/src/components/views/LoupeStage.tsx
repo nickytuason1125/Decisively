@@ -9,6 +9,36 @@ import { gc } from '../../lib/grading';
 import { regionGuide, tierColor, tierIcon, tierHeat } from '../../lib/regions';
 import type { RegionTier } from '../../lib/regions';
 
+type VlmBox = { label: string; bbox_2d?: number[]; bbox_norm?: number[] };
+
+/** Cloud previews are sent at this long side (cloud_engine._max_px default). */
+const CLOUD_PREVIEW_PX = 640;
+
+/** A Judge's Eye box in the DISPLAYED image's pixels, or null if its source
+ *  size can't be known. New grades store bbox_norm (0-1). Older ones stored
+ *  pixels of whatever file the grader opened: the 640 px cloud preview, or the
+ *  original file — both differ from the 1600 px loupe image, which is why the
+ *  boxes landed in the wrong place. */
+export function boxToDisplay(b: VlmBox, W: number, H: number): [number, number, number, number] | null {
+  let n = b.bbox_norm;
+  if (!n && b.label === 'compositional_center') n = [0.17, 0.17, 0.83, 0.83];
+  if (!n && b.bbox_2d?.length === 4) {
+    const [x1, y1, x2, y2] = b.bbox_2d;
+    const long = Math.max(W, H);
+    // Coordinates that fit the cloud preview came from it.
+    if (Math.max(x2, y2) <= CLOUD_PREVIEW_PX && long > CLOUD_PREVIEW_PX) {
+      const s = CLOUD_PREVIEW_PX / long;
+      const pw = W * s, ph = H * s;
+      n = [x1 / pw, y1 / ph, x2 / pw, y2 / ph];
+    } else {
+      return null;
+    }
+  }
+  if (!n || n.length !== 4) return null;
+  const c = (v: number) => Math.min(1, Math.max(0, v));
+  return [c(n[0]) * W, c(n[1]) * H, c(n[2]) * W, c(n[3]) * H];
+}
+
 /* ── LoupeStage ───────────────────────────────────────────────────
  * The centre preview: the photograph, the judge's-eye overlay and its
  * toggle, the critique heatmap + legend, the criteria annotations, the
@@ -192,6 +222,11 @@ export function LoupeStage({
                     </button>
                   )}
 
+                  {/* Judge's Eye findings, drawn on the photo (AnalysisPanel portals into this). */}
+                  {isGraded && (
+                    <div id="loupe-info-slot" className="pointer-events-none absolute left-3 right-12 top-3 z-20"/>
+                  )}
+
                   {/* ── Focus map ───────────────────────────────────────────
                       Per-block Laplacian variance: red = blurred, green = sharp.
                       The PNG already carries its own 40% alpha, so it composites
@@ -249,8 +284,10 @@ export function LoupeStage({
                   {/* Criteria overlay — shown when eye/audit mode is active */}
                   {isAuditModeActive && isGraded && photoNatDims && (() => {
                     const _bd_vlm = sel?.breakdown as any;
-                    const _bboxes = (_bd_vlm?.vlm_bboxes as Array<{label:string;bbox_2d:number[]}>) ?? [];
                     const W = photoNatDims.w, H = photoNatDims.h;
+                    const _bboxes = ((_bd_vlm?.vlm_bboxes as VlmBox[]) ?? [])
+                      .map(b => ({ label: b.label, bbox_2d: boxToDisplay(b, W, H) as number[] }))
+                      .filter(b => b.bbox_2d);
                     const sw  = Math.max(3, W * 0.003);
 
                     // Aspect scores
@@ -413,9 +450,11 @@ export function LoupeStage({
                   {/* ── Critique heatmap — part of Vision Critique (same toggle) ── */}
                   {isAuditModeActive && isGraded && photoNatDims && (() => {
                     const _bd     = sel?.breakdown as any;
-                    const _bboxes = (_bd?.vlm_bboxes as Array<{label:string;bbox_2d:number[]}>) ?? [];
-                    if (!_bboxes.length) return null;
                     const W = photoNatDims.w, H = photoNatDims.h;
+                    const _bboxes = ((_bd?.vlm_bboxes as VlmBox[]) ?? [])
+                      .map(b => ({ label: b.label, bbox_2d: boxToDisplay(b, W, H) as number[] }))
+                      .filter(b => b.bbox_2d);
+                    if (!_bboxes.length) return null;
                     const _tierFromVal = (v: number): RegionTier =>
                       v >= 0.6 ? 'strong' : v < 0.4 ? 'fix' : 'refine';
                     const _gradeTier = (g: string): RegionTier =>

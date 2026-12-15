@@ -332,6 +332,19 @@ async def list_places():
     return {"places": places, "drives": drives, "home": str(home)}
 
 
+def _hidden_folder(p: Path) -> bool:
+    """Folders Windows hides (hidden or system attribute: AppData, Cookies,
+    Application Data, …) and dot/$ folders. The picker leaves them out
+    (re-audit #14); typing their path still opens them."""
+    if p.name.startswith((".", "$")):
+        return True
+    try:
+        attrs = getattr(os.lstat(p), "st_file_attributes", 0)
+    except OSError:
+        return False
+    return bool(attrs & (0x2 | 0x4))   # FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM
+
+
 @router.post("/api/browse-folder")
 async def browse_folder(body: dict):
     """Browse one or more folders — immediate, non-recursive scan of each directory.
@@ -362,7 +375,8 @@ async def browse_folder(body: dict):
             for p in dirpath.iterdir():
                 try:
                     if p.is_dir():
-                        folders_set.add(str(p))
+                        if not _hidden_folder(p):
+                            folders_set.add(str(p))
                     elif p.is_file() and p.suffix.lower() in _IMAGE_EXTS:
                         images_set.add(str(p))
                 except PermissionError:
@@ -630,7 +644,20 @@ async def list_folder(body: dict):
 
     # Return empty EXIF — frontend loads it lazily via /api/exif when needed.
     photos = [{"path": p, "exif": {}} for p in paths]
-    return {"paths": paths, "photos": photos, "count": len(paths)}
+    # Photos graded before come back with their grades, so a reopened folder
+    # doesn't look ungraded (UX audit #3).
+    try:
+        import catalog_store
+        from routers.misc import _load_catalog_cached
+        data = await loop.run_in_executor(None, _load_catalog_cached)
+        stored = await loop.run_in_executor(None, catalog_store.lookup, data or {}, paths)
+    except Exception as exc:
+        print(f"[list-folder] stored grades skipped: {exc}")
+        stored = {}
+    photos = [{**stored[p], "exif": {}} if p in stored else ph
+              for p, ph in zip(paths, photos)]
+    return {"paths": paths, "photos": photos, "count": len(paths),
+            "graded": len(stored)}
 
 
 @router.get("/api/exif")

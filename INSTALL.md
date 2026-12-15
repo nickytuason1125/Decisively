@@ -1,6 +1,6 @@
-# FirstCut — Installation Guide
+# Decisively — Installation Guide
 
-FirstCut is a desktop app for grading, sequencing, and curating street photography. It runs fully offline on your computer — no internet required after setup.
+Decisively is a desktop app for grading, sequencing and curating photographs. It can run entirely on your own computer, or send grading to a cloud GPU you set up (see [LITE_MODE.md](LITE_MODE.md)). Installed files and shortcuts still carry the older name, FirstCut.
 
 ---
 

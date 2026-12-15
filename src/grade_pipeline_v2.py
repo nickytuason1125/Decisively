@@ -1426,6 +1426,14 @@ def run_v2(
                     )
                 else:
                     _ce_paths = []
+                if not force_rescan:
+                    # "New photos only": grade what the library has no grade
+                    # for. The cloud path used to re-send everything.
+                    import catalog_store as _cs_new
+                    _n_all = len(_ce_paths)
+                    _ce_paths = _cs_new.ungraded(_ce_paths)
+                    print(f"[v2] Cloud: {_n_all - len(_ce_paths)} already graded, "
+                          f"{len(_ce_paths)} to grade", flush=True)
                 if sample_limit and sample_limit > 0:
                     _ce_paths = _ce_paths[:sample_limit]
                 _ce_result = _ce.grade_folder(
@@ -1731,10 +1739,18 @@ def run_v2(
                     # Rated photos show YOUR grade, not the ruler's bucket —
                     # restore stars (this cached path never had them; see
                     # ratings_store.grade_for_stars) and override per-photo.
+                    # Visible stars are sorting stars (sort_stars); the
+                    # teaching label (ratings_store) sets the grade.
+                    try:
+                        import sort_stars as _ss_c
+                        _sort_c = _ss_c.stars_for_paths([g["path"] for g in gallery])
+                    except Exception:
+                        _sort_c = {}
                     for g in gallery:
                         _st_c = int(_stars_map.get(g["path"], 0) or 0)
-                        g["stars"] = _st_c
+                        g["stars"] = int(_sort_c.get(g["path"], 0))
                         _sg_c = _rs_thr.grade_for_stars(_st_c)
+                        g["taught"] = bool(_sg_c)
                         if _sg_c:
                             g["grade"] = _sg_c
                     grades = [g["grade"] for g in gallery]
@@ -3981,34 +3997,31 @@ def run_v2(
     for _si, _sidx in enumerate(to_rate_indices):
         if per_photo_breakdowns[_sidx].get("vlm_bboxes"):
             continue  # already have Gemma bboxes
+        # Boxes are stored NORMALISED (0-1, "bbox_norm"). They used to be
+        # pixels of whatever file this process opened — on the cloud worker
+        # that is the 640 px preview, so the overlay drew them in the top-left
+        # corner of the full-size photo. bbox_2d stays for older readers.
         try:
-            from PIL import Image as _PILI_DIM
+            from PIL import Image as _PILI_DIM, ImageOps as _PILO_DIM
             with _PILI_DIM.open(paths[_sidx]) as _dim_img:
-                _iw, _ih = _dim_img.size
+                _iw, _ih = _PILO_DIM.exif_transpose(_dim_img).size
         except Exception:
-            continue
+            _iw = _ih = 0
         _yolo_fb = _subject_bboxes_dict.get(paths[_sidx], [])
         if _yolo_fb:
-            _yb = _yolo_fb[0]  # [x1n, y1n, x2n, y2n] normalised [0,1]
-            per_photo_breakdowns[_sidx]["vlm_bboxes"] = [{
-                "label": "anchor_subject",
-                "bbox_2d": [
-                    int(_yb[0] * _iw), int(_yb[1] * _ih),
-                    int(_yb[2] * _iw), int(_yb[3] * _ih),
-                ]
-            }]
+            _norm_box = [float(v) for v in _yolo_fb[0][:4]]   # [x1n, y1n, x2n, y2n]
+            _label = "anchor_subject"
         else:
-            # No detectable subject (architecture, landscape, minimalist, abstract,
-            # peopleless travel …). Fall back to a central rule-of-thirds region so
-            # the Vision Critique overlay still has a compositional anchor to draw —
-            # otherwise these frames show no overlay at all.
-            per_photo_breakdowns[_sidx]["vlm_bboxes"] = [{
-                "label": "compositional_center",
-                "bbox_2d": [
-                    int(_iw * 0.17), int(_ih * 0.17),
-                    int(_iw * 0.83), int(_ih * 0.83),
-                ]
-            }]
+            # No detectable subject (architecture, landscape, minimalist …):
+            # a central rule-of-thirds region, so these frames still get an overlay.
+            _norm_box = [0.17, 0.17, 0.83, 0.83]
+            _label = "compositional_center"
+        per_photo_breakdowns[_sidx]["vlm_bboxes"] = [{
+            "label": _label,
+            "bbox_norm": [round(v, 4) for v in _norm_box],
+            "bbox_2d": [int(_norm_box[0] * _iw), int(_norm_box[1] * _ih),
+                        int(_norm_box[2] * _iw), int(_norm_box[3] * _ih)],
+        }]
         _bbox_synth_count += 1
     if _bbox_synth_count:
         print(f"[v2] Anchor-subject bbox synthesised from YOLO for {_bbox_synth_count} images")
@@ -4370,11 +4383,14 @@ def run_v2(
         # Path first, then content fingerprint: a rating made on the SD card
         # still applies after the photo is copied off it or renamed.
         _user_ratings = _ratings_store.stars_for_paths(list(paths))
+        import sort_stars as _sort_stars
+        _sort_map = _sort_stars.stars_for_paths(list(paths))
         if _user_ratings:
             print(f"[v2] Restoring {len(_user_ratings)} durable star ratings onto gallery")
     except Exception as _e_rs:
         print(f"[v2] ratings_store load skipped: {_e_rs}")
         _user_ratings = {}
+        _sort_map = {}
     gallery = []
     for i, path in enumerate(paths):
         fn        = Path(path).name
@@ -4413,7 +4429,8 @@ def run_v2(
             "reasoning_log":   "",
             "is_verified":     False,
             "exif_ts":         float(timestamps[i]),
-            "stars":           _st_i,
+            "stars":           int(_sort_map.get(path, 0)),   # sorting stars
+            "taught":          bool(_ratings_store.grade_for_stars(_st_i)),
             "reject":          cluster_ids[i] >= 0 and not sim_flags[i].startswith("★"),
             "sim_flag":        sim_flags[i],
             "cluster_id":      int(cluster_ids[i]),
@@ -4442,7 +4459,8 @@ def run_v2(
                 continue
             _tst = int(_user_ratings.get(_tw, 0))
             gallery.append({**_g, "id": _tw, "path": _tw, "filename": Path(_tw).name,
-                            "stars": _tst,
+                            "stars": int(_sort_map.get(_tw, 0)),
+                            "taught": bool(_ratings_store.grade_for_stars(_tst)),
                             "grade": _ratings_store.grade_for_stars(_tst) or _g["grade"]})
 
     # Capture the run's embeddings for the preference stage (Step 8a, below)

@@ -1,0 +1,15 @@
+{
+  "name": "Decisively Sprint",
+  "short_name": "Sprint",
+  "description": "Grade photos from your phone and find the keepers.",
+  "start_url": "/sprint/",
+  "scope": "/sprint/",
+  "display": "standalone",
+  "background_color": "#ECEEEB",
+  "theme_color": "#ECEEEB",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

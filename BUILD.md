@@ -1,4 +1,4 @@
-# Building FirstCut for Distribution
+# Building Decisively for Distribution
 
 ## Prerequisites (all platforms)
 
@@ -87,7 +87,7 @@ git push origin v1.0.0
 
 # Create the release and attach the binary in one command
 gh release create v1.0.0 dist/FirstCut.exe \
-  --title "FirstCut v1.0.0" \
+  --title "Decisively v1.0.0" \
   --notes "First public release. Offline street photo grading & sequencing."
 ```
 

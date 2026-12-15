@@ -25,7 +25,20 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 import numpy as np
-import torch
+
+
+class _LazyTorch:
+    """torch, imported on first use. The cloud critique path
+    (/api/critique/details -> execute_vlm_text_deep_dive) imports this module
+    but never touches torch; a top-level import cost ~15 s there and loaded a
+    local AI library the cloud-only mode must not load."""
+
+    def __getattr__(self, name):
+        import torch as _t
+        return getattr(_t, name)
+
+
+torch = _LazyTorch()
 
 import os as _os_env
 

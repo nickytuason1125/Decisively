@@ -110,9 +110,13 @@ def test_rebuild_from_lance_restores_photos_and_stars(tmp_path, monkeypatch):
          "personal_score": 0.4, "breakdown": {}, "exif_ts": 2.0},
     ]
     fake_ls = type("LS", (), {"query_all": staticmethod(lambda min_score=0.0: rows)})
-    fake_rs = type("RS", (), {"load": staticmethod(lambda: {r"C:/A/a1.jpg": 5})})
+    # Teaching label (Weak) sets the grade; the sorting star (4) is only shown.
+    fake_rs = type("RS", (), {"load": staticmethod(lambda: {r"C:/A/a1.jpg": 1}),
+                              "grade_for_stars": staticmethod(lambda s: "Weak ❌" if s == 1 else None)})
+    fake_ss = type("SS", (), {"all_stars": staticmethod(lambda: {r"C:/A/a1.jpg": 4})})
     monkeypatch.setitem(sys.modules, "lance_store", fake_ls)
     monkeypatch.setitem(sys.modules, "ratings_store", fake_rs)
+    monkeypatch.setitem(sys.modules, "sort_stars", fake_ss)
 
     cat = tmp_path / "catalog.json"
     n = cs.rebuild_from_lance(path=cat)
@@ -121,7 +125,9 @@ def test_rebuild_from_lance_restores_photos_and_stars(tmp_path, monkeypatch):
     by = {p["path"]: p for p in d["photos"]}
     assert by[r"C:/A/a1.jpg"]["score"] == 0.71
     assert by[r"C:/A/a1.jpg"]["breakdown"] == {"Technical": 0.7}, "breakdown JSON not parsed"
-    assert by[r"C:/A/a1.jpg"]["stars"] == 5, "user's star rating not restored"
+    assert by[r"C:/A/a1.jpg"]["stars"] == 4, "user's sorting star not restored"
+    assert by[r"C:/A/a1.jpg"]["grade"] == "Weak ❌" and by[r"C:/A/a1.jpg"]["taught"] is True
+    assert by[r"C:/B/b1.jpg"]["stars"] == 0 and not by[r"C:/B/b1.jpg"].get("taught")
     assert len(d["folders"]) == 2
 
 

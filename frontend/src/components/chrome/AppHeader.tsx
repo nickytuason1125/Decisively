@@ -1,12 +1,11 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import {
-  FolderOpen, ImageOff, Sparkles, LayoutGrid, Download,
-  Wand2, Zap, Cloud, SlidersHorizontal, ArrowUpDown,
+  FolderOpen, Sparkles, Download, Plus, MoreHorizontal,
+  Zap, Cloud, ArrowUpDown,
   Target, CheckCircle2,
 } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { Chip } from '../ui/Chip';
-import { Segmented } from '../ui/Segmented';
 import { BrandMark } from '../ui/BrandMark';
 import { cn } from '../../lib/cn';
 import { T } from '../../theme/tokens';
@@ -21,11 +20,6 @@ export interface AppHeaderProps {
   isDone: boolean;
   isGrading: boolean;
   mainTab: 'gallery' | 'duplicates' | 'creative';
-  setMainTab: (tab: 'gallery' | 'duplicates' | 'creative') => void;
-  setLoupeMode: (m: 'loupe' | 'grid') => void;
-  dupCount: number;
-  madeCount: number;
-  cloudStatus: CloudStatusSummary | null;
   onOpenCloudSettings: () => void;
   graderStatus: any;
   sysRam: any;
@@ -43,6 +37,8 @@ export interface AppHeaderProps {
   onStartGrade: () => void;
   gradeProgressDisplay: number;
   gradeEtaSecs: number | null;
+  children?: React.ReactNode;
+  matchRate?: number | null;
 }
 
 function shortModelName(model: string): string {
@@ -59,11 +55,6 @@ export const AppHeader = memo(function AppHeader({
   isDone,
   isGrading,
   mainTab,
-  setMainTab,
-  setLoupeMode,
-  dupCount,
-  madeCount,
-  cloudStatus,
   onOpenCloudSettings,
   graderStatus,
   sysRam,
@@ -81,6 +72,8 @@ export const AppHeader = memo(function AppHeader({
   onStartGrade,
   gradeProgressDisplay,
   gradeEtaSecs,
+  children,
+  matchRate = null,
 }: AppHeaderProps) {
   const [toolsOpen, setToolsOpen] = useState(false);
   const toolsRef = useRef<HTMLDivElement | null>(null);
@@ -107,19 +100,11 @@ export const AppHeader = memo(function AppHeader({
   const showCpuWarn = graderStatus?.compute_device === 'cpu';
 
   return (
-    <header className="shrink-0 border-b border-line bg-surface">
-      <div className="flex min-h-toolbar min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1">
-        {/* Brand */}
-        <div className="flex shrink-0 items-center gap-1 pr-1" title={`Decisively v${APP_VERSION}`}>
-          <BrandMark size={15} />
-          <span
-            className="text-md text-ink"
-            style={{ fontFamily: 'var(--font-display)', fontWeight: 600, letterSpacing: 'var(--track-brand)' }}
-          >
-            Decisively
-          </span>
-        </div>
-        <div className="h-4 w-px shrink-0 bg-line" />
+    <header className="relative z-30 shrink-0 border-b border-line bg-surface">
+      <div className="flex h-12 min-w-0 items-center gap-2 px-3">
+        <span className="flex shrink-0 items-center pr-1" title={`Decisively v${APP_VERSION}`} aria-label="Decisively">
+          <BrandMark size={16} />
+        </span>
 
         {/* Folder controls */}
         <Button onClick={onOpenBrowser} title="Open folder" icon={<FolderOpen size={13} />}>
@@ -131,99 +116,16 @@ export const AppHeader = memo(function AppHeader({
           <Button
             onClick={onOpenAddFolder}
             title="Add another folder"
+            aria-label="Add another folder"
             variant="quiet"
-            icon={<span className="text-md leading-none">+</span>}
-          >
-            Add
-          </Button>
+            icon={<Plus size={14} />}
+          />
         )}
 
-        {/* Primary navigation tabs */}
-        {isDone && (
-          <>
-            <div className="h-4 w-px shrink-0 bg-line" />
-            <Segmented
-              className="animate-fade-in"
-              value={mainTab}
-              onChange={(id) => {
-                setMainTab(id);
-                if (id === 'gallery') setLoupeMode('loupe');
-              }}
-              options={[
-                { value: 'gallery', label: 'Gallery', icon: <LayoutGrid size={11} /> },
-                {
-                  value: 'duplicates',
-                  label: 'Duplicates',
-                  icon: <ImageOff size={11} />,
-                  count: dupCount > 0 ? dupCount : undefined,
-                },
-                {
-                  value: 'creative',
-                  label: 'Creative',
-                  icon: <Wand2 size={11} />,
-                  count: madeCount > 0 ? madeCount : undefined,
-                },
-              ]}
-            />
-          </>
-        )}
+        {/* Gallery controls (filter, sort, view) — passed in by App. */}
+        {children}
 
         <div className="flex-1" />
-
-        {/* Cloud status pill — shows estimated photos remaining to grade */}
-        {(() => {
-          const COST_PER_PHOTO_USD = 0.005;
-          const cap = cloudStatus?.monthly_cap_usd ?? 0;
-          const spent = cloudStatus?.month_usd ?? 0;
-          const hasCap = cap > 0;
-          const photosLeft = hasCap
-            ? Math.max(0, Math.floor(Math.max(0, cap - spent) / COST_PER_PHOTO_USD))
-            : null;
-          const isLow = photosLeft !== null && photosLeft < 100;
-          const isEmpty = photosLeft !== null && photosLeft === 0;
-          return (
-            <button
-              onClick={onOpenCloudSettings}
-              title={
-                cloudStatus?.active
-                  ? photosLeft !== null
-                    ? `Cloud grading ready — ~${photosLeft.toLocaleString()} photos remaining ($${Math.max(0, cap - spent).toFixed(2)} of $${cap.toFixed(2)} budget). Click to manage.`
-                    : 'Cloud grading ready — no spending cap set. Click to manage.'
-                  : 'Cloud processing is off. Click to configure.'
-              }
-              className={cn(
-                'inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-sm border px-2 text-xs',
-                'transition-colors duration-fast ease',
-                cloudStatus?.active
-                  ? 'border-line bg-raised text-ink-2 hover:border-line-strong hover:bg-raised-hover hover:text-ink'
-                  : 'border-line bg-transparent text-ink-3 hover:bg-raised hover:text-ink-2',
-              )}
-            >
-              <span
-                aria-hidden
-                className="h-2 w-2 shrink-0 rounded-full"
-                style={{
-                  background: !cloudStatus?.active
-                    ? T.ink4
-                    : isEmpty
-                      ? T.alarmCrit
-                      : isLow
-                        ? T.alarmWarn
-                        : T.gradeStrong,
-                }}
-              />
-              <Cloud size={11} className="shrink-0 opacity-75" />
-              <span className="truncate">
-                {cloudStatus?.active ? 'Cloud' : 'Cloud off'}
-              </span>
-              {cloudStatus?.active && (
-                <span className="t-num text-ink-3">
-                  {photosLeft !== null ? `${photosLeft.toLocaleString()} left` : '∞'}
-                </span>
-              )}
-            </button>
-          );
-        })()}
 
         {/* CPU fallback warning only when relevant */}
         {showCpuWarn && (
@@ -235,7 +137,8 @@ export const AppHeader = memo(function AppHeader({
         )}
 
         {/* System RAM chip — compact; popover when tight or critical */}
-        {ram && ram.level !== 'unknown' && (() => {
+        {/* Hidden on the cloud engine: this computer's memory decides nothing there (UX audit #6). */}
+        {ram && ram.level !== 'unknown' && ram.readout !== 'Cloud' && (() => {
           const tone = ({ clear: 'neutral', tight: 'warn', critical: 'crit' } as const)[ram.level];
           const ramFloorGb = ram.min;
           const guidance =
@@ -287,7 +190,7 @@ export const AppHeader = memo(function AppHeader({
 
         {/* Export */}
         {isDone && (
-          <Button onClick={onOpenExport} icon={<Download size={11} />}>
+          <Button onClick={onOpenExport} icon={<Download size={13} />}>
             Export
           </Button>
         )}
@@ -299,11 +202,10 @@ export const AppHeader = memo(function AppHeader({
               variant={toolsOpen || scanMode ? 'solid' : 'quiet'}
               onClick={() => setToolsOpen(v => !v)}
               aria-expanded={toolsOpen}
-              title="Grading options & library tools"
-              icon={<SlidersHorizontal size={11} />}
-            >
-              Tools
-            </Button>
+              title="More: quick pass, teach, rating check, cloud settings"
+              aria-label="More options"
+              icon={<MoreHorizontal size={16} />}
+            />
             {toolsOpen && (
               <div className="elev-2 animate-fade-in absolute right-0 top-8 z-50 flex w-panel flex-col gap-1 rounded-md border border-line-strong bg-surface p-2">
                 <button
@@ -347,6 +249,17 @@ export const AppHeader = memo(function AppHeader({
                     </span>
                   </button>
                 )}
+                {matchRate !== null && (
+                  <div className="px-2 py-2 text-xs text-ink-3">
+                    <p className="text-ink-2">
+                      Agrees with your grades <span className="t-num text-ink">{Math.round(matchRate * 100)}%</span>
+                    </p>
+                    <p className="mt-px">
+                      How often its Strong / Mid / Weak matched the grades you set with those
+                      buttons, tested on shoots it hadn't learned from. Stars don't count.
+                    </p>
+                  </div>
+                )}
                 <div className="my-1 h-px w-full bg-line" />
                 <button
                   onClick={() => { setToolsOpen(false); onOpenCloudSettings(); }}
@@ -384,13 +297,81 @@ export const AppHeader = memo(function AppHeader({
           <Button
             variant="solid"
             onClick={onStartGrade}
-            title="Grade every image, replacing existing scores"
+            // Not `disabled`: a disabled button can't be focused or clicked, so
+            // keyboard, touch and screen-reader users never learned why. It
+            // looks inactive and a click says "Open a folder first" (re-audit #4).
+            aria-disabled={photosCount === 0}
+            className={photosCount === 0 ? 'opacity-50' : undefined}
+            title={photosCount === 0
+              ? 'Open a folder first — there is nothing to grade yet'
+              : 'Choose what to grade: new photos only, or everything again'}
             icon={scanMode ? <Zap size={12} fill="currentColor" /> : <Sparkles size={12} />}
           >
-            {isDone ? (scanMode ? 'Quick re-grade' : 'Re-grade') : (scanMode ? 'Quick grade' : 'Grade')}
+            {/* One label (UX audit #12): the dialog asks whether to keep or
+                replace existing grades, so the button never implies it. */}
+            {scanMode ? 'Quick grade…' : 'Grade…'}
           </Button>
         ) : null}
       </div>
     </header>
   );
 });
+
+/* Cloud credit — lives in the bottom bar now (2026 reskin): it's account
+ * status, not something you act on while culling. */
+export const CloudPill = memo(function CloudPill({ cloudStatus, onOpenCloudSettings }: {
+  cloudStatus: CloudStatusSummary | null;
+  onOpenCloudSettings: () => void;
+}) {
+          const COST_PER_PHOTO_USD = 0.005;
+          const cap = cloudStatus?.monthly_cap_usd ?? 0;
+          const spent = cloudStatus?.month_usd ?? 0;
+          const hasCap = cap > 0;
+          const photosLeft = hasCap
+            ? Math.max(0, Math.floor(Math.max(0, cap - spent) / COST_PER_PHOTO_USD))
+            : null;
+          const isLow = photosLeft !== null && photosLeft < 100;
+          const isEmpty = photosLeft !== null && photosLeft === 0;
+          return (
+            <button
+              onClick={onOpenCloudSettings}
+              title={
+                cloudStatus?.active
+                  ? photosLeft !== null
+                    ? `Cloud grading ready — ~${photosLeft.toLocaleString()} photos remaining ($${Math.max(0, cap - spent).toFixed(2)} of $${cap.toFixed(2)} budget). Click to manage.`
+                    : 'Cloud grading ready — no spending cap set. Click to manage.'
+                  : 'Cloud processing is off. Click to configure.'
+              }
+              className={cn(
+                'inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-sm border px-2 text-xs',
+                'transition-colors duration-fast ease',
+                cloudStatus?.active
+                  ? 'border-transparent bg-transparent text-ink-3 hover:bg-raised hover:text-ink'
+                  : 'border-transparent bg-transparent text-ink-3 hover:bg-raised hover:text-ink-2',
+              )}
+            >
+              <span
+                aria-hidden
+                className="h-2 w-2 shrink-0 rounded-full"
+                style={{
+                  background: !cloudStatus?.active
+                    ? T.ink4
+                    : isEmpty
+                      ? T.alarmCrit
+                      : isLow
+                        ? T.alarmWarn
+                        : T.gradeStrong,
+                }}
+              />
+              <Cloud size={11} className="shrink-0 opacity-75" />
+              <span className="truncate">
+                {cloudStatus?.active ? 'Cloud' : 'Cloud off'}
+              </span>
+              {cloudStatus?.active && (
+                <span className="t-num text-ink-3">
+                  {photosLeft !== null ? `${photosLeft.toLocaleString()} photos left` : 'no limit'}
+                </span>
+              )}
+            </button>
+          );
+        });

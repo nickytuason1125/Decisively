@@ -16,7 +16,11 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "dmg"],
+    "targets": [
+      "nsis",
+      "app",
+      "dmg"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -35,11 +39,31 @@
         "installMode": "currentUser",
         "compression": "bzip2"
       }
+    },
+    "createUpdaterArtifacts": true,
+    "macOS": {
+      "minimumSystemVersion": "12.0"
     }
   },
   "plugins": {
     "shell": {
       "open": false
+    },
+    "deep-link": {
+      "desktop": {
+        "schemes": [
+          "firstcut"
+        ]
+      }
+    },
+    "updater": {
+      "pubkey": "REPLACE_WITH_TAURI_SIGNER_PUBLIC_KEY",
+      "endpoints": [
+        "https://api.firstcut.app/v1/updates/full/{{target}}/{{arch}}/{{current_version}}"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }

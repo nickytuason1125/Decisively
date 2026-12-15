@@ -84,7 +84,10 @@ def test_rating_a_photo_checks_for_a_refit(tmp_path, monkeypatch):
     grading = _grading(monkeypatch, tmp_path)
     calls = []
     monkeypatch.setattr(mj, "maybe_autofit", lambda n_now=None: calls.append(1) or {"triggered": False})
-    asyncio.run(grading.personal_star({"path": "C:/x/DSC1.ARW", "stars": 4}))
+    asyncio.run(grading.personal_grade({"path": "C:/x/DSC1.ARW", "grade": "Strong"}))
+    assert calls == [1]
+    # Sorting stars never train (decoupled 2026-12-15).
+    asyncio.run(grading.personal_star({"path": "C:/x/DSC2.ARW", "stars": 4}))
     assert calls == [1]
 
 

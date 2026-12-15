@@ -1,4 +1,13 @@
 // Prevents an extra console window on Windows in release, while keeping it in debug.
+pub mod api;
+pub mod auth;
+pub mod cli;
+pub mod contest;
+pub mod mcp;
+pub mod runner;
+pub mod sidecar;
+pub mod uploader;
+
 use std::env;
 use std::sync::{Arc, Mutex};
 use std::process::{Child, Command};
@@ -7,7 +16,7 @@ use std::os::windows::process::CommandExt;
 use std::time::Duration;
 use std::thread;
 use std::path::PathBuf;
-use tauri::{Manager, RunEvent};
+use tauri::{Emitter, Manager, RunEvent};
 
 // ─── Platform / arch triple helpers ─────────────────────────────────────────
 
@@ -173,7 +182,7 @@ fn collect_engine_parts(bases: &[PathBuf]) -> Vec<PathBuf> {
 /// Download one engine part with HTTP range resume. Ok(false) = 404 (no more parts).
 fn download_with_resume(url: &str, dest: &std::path::Path) -> Result<bool, String> {
     let have = dest.metadata().map(|m| m.len()).unwrap_or(0);
-    let mut resp = match ureq::get(url).set("Range", &format!("bytes={}-", have)).call() {
+    let resp = match ureq::get(url).set("Range", &format!("bytes={}-", have)).call() {
         Ok(r) => r,
         Err(ureq::Error::Status(code, _)) if code == 404 => return Ok(false),
         Err(e) => return Err(format!("GET {}: {}", url, e)),
@@ -388,8 +397,8 @@ fn resolve_engine(app: &tauri::AppHandle, triple: &str, ext: &str) -> Option<Pat
 ///
 /// We set:
 ///   CWD          → the bundle dir  (so models/ and frontend/dist/ resolve)
-///   CURATOR_DATA_DIR → user's AppData/FirstCut (writable cache)
-fn start_sidecar(app: &tauri::AppHandle) -> Option<Child> {
+///   CURATOR_DATA_DIR → user's AppData/FirstCut (writable cache; folder name kept so existing installs keep their data)
+fn start_sidecar(app: &tauri::AppHandle) -> Option<(Child, PathBuf)> {
     let triple      = sidecar_triple();
     let ext         = exe_ext();
     let bundle_dir  = resolve_engine(app, &triple, &ext)?;
@@ -432,6 +441,7 @@ fn start_sidecar(app: &tauri::AppHandle) -> Option<Child> {
     cmd.spawn()
         .map_err(|e| eprintln!("[tauri] Failed to spawn sidecar: {}", e))
         .ok()
+        .map(|c| (c, exe_path))
 }
 
 // ─── Poll until the server responds ─────────────────────────────────────────
@@ -464,10 +474,44 @@ async fn generate_sequence(prompt: Option<String>) -> Result<String, String> {
     res.text().await.map_err(|e| e.to_string())
 }
 
+/// Which hardware the engine grades on (filled in after it starts).
+#[derive(Default)]
+struct Runtime(Mutex<Option<sidecar::RuntimeStatus>>);
+
+#[tauri::command]
+fn runtime_status(state: tauri::State<'_, Runtime>) -> Option<sidecar::RuntimeStatus> {
+    state.0.lock().ok().and_then(|g| g.clone())
+}
+
 // ─── Entry point ─────────────────────────────────────────────────────────────
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// Which update channel this build follows; a CPU build never updates into a GPU one.
+pub const UPDATE_CHANNEL: &str = if cfg!(feature = "cpu-lite") { "cpu-lite" } else { "full" };
+
+/// Ask the Worker for a newer signed build and tell the UI. Installing waits
+/// for the person to agree; a failed check is silent (offline is normal).
+fn check_for_update(app: tauri::AppHandle) {
+    use tauri_plugin_updater::UpdaterExt;
+    tauri::async_runtime::spawn(async move {
+        let endpoint = format!("{}/v1/updates/{UPDATE_CHANNEL}/{{{{target}}}}/{{{{arch}}}}/{{{{current_version}}}}", api::api_url());
+        let Ok(url) = endpoint.parse() else { return };
+        let Ok(builder) = app.updater_builder().endpoints(vec![url]) else { return };
+        let Ok(updater) = builder.build() else { return };
+        match updater.check().await {
+            Ok(Some(u)) => {
+                let _ = app.emit("update-available", serde_json::json!({ "version": u.version, "notes": u.body }));
+            }
+            Ok(None) => {}
+            Err(e) => eprintln!("[tauri] update check failed: {e}"),
+        }
+    });
+}
+
 pub fn run() {
+    // CPU flavor: every child (engine, hardware probe) inherits this.
+    #[cfg(feature = "cpu-lite")]
+    std::env::set_var("FIRSTCUT_FORCE_CPU", "1");
     // ── WebView2 isolation (Windows) ─────────────────────────────────────────
     // Give the app its own WebView2 user-data folder instead of sharing Edge's
     // profile state. Without this, shared Edge state leaks in: first-run
@@ -499,10 +543,43 @@ pub fn run() {
                 let _ = w.set_focus();
             }
         }))
+        .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![generate_sequence])
+        .manage(Runtime::default())
+        .invoke_handler(tauri::generate_handler![
+            generate_sequence,
+            runtime_status,
+            auth::commands::login_with_password,
+            auth::commands::start_oauth,
+            auth::commands::auth_status,
+            auth::commands::sign_out,
+            auth::commands::claim_starter_grant,
+            auth::commands::save_access_token,
+            auth::commands::set_byok_key,
+            auth::commands::clear_byok_key,
+            auth::commands::get_hardware_fingerprint,
+        ])
         .setup(move |app| {
+            check_for_update(app.handle().clone());
+
+            // ── firstcut:// links (sign-in callbacks, "Match my archive") ─────
+            {
+                use tauri_plugin_deep_link::DeepLinkExt;
+                // Installers register the scheme; dev builds register it here.
+                #[cfg(all(debug_assertions, any(windows, target_os = "linux")))]
+                let _ = app.deep_link().register_all();
+                let h = app.handle().clone();
+                app.deep_link().on_open_url(move |event| {
+                    for url in event.urls() { auth::commands::handle_deep_link(&h, url.as_str()); }
+                });
+                if let Ok(Some(urls)) = app.deep_link().get_current() {
+                    for url in urls { auth::commands::handle_deep_link(app.handle(), url.as_str()); }
+                }
+            }
+
             // Show a static loading page immediately while Python starts up.
             // Once the server is ready the background thread navigates to the real app.
             let webview_url = tauri::WebviewUrl::App("loading.html".into());
@@ -515,7 +592,7 @@ pub fn run() {
                 "main",
                 webview_url,
             )
-            .title("FirstCut")
+            .title("Decisively")
             // Calm WebView2: no first-run experience, no default-browser-check
             // prompts, no Microsoft UI surfaces inside the app window. NOTE:
             // setting these args REPLACES Tauri's defaults, so Tauri's own
@@ -537,9 +614,10 @@ pub fn run() {
             let app_handle     = app.handle().clone();
 
             thread::spawn(move || {
+                let mut engine_exe: Option<PathBuf> = None;
+                let project_root = find_project_root();
                 let child: Option<Child> = if cfg!(debug_assertions) {
                     // ── Debug: venv python + server.py ───────────────────────
-                    let project_root = find_project_root();
                     eprintln!("[tauri] [debug] Project root: {:?}", project_root);
                     start_python_server(&project_root)
                 } else {
@@ -552,10 +630,23 @@ pub fn run() {
                     // genuinely missing, the loading screen surfaces the error
                     // and the user reinstalls; it must not invent a second app.
                     eprintln!("[tauri] [release] Starting sidecar...");
-                    start_sidecar(&app_handle)
+                    start_sidecar(&app_handle).map(|(c, exe)| { engine_exe = Some(exe); c })
                 };
 
                 *handle_clone.lock().unwrap() = child;
+
+                // ── Which GPU will grade? Never fatal: CPU is the fallback ──
+                let status = match &engine_exe {
+                    Some(exe) => sidecar::probe(sidecar::Engine::Frozen(exe), Duration::from_secs(60)),
+                    None => sidecar::probe(sidecar::Engine::Source(&project_root), Duration::from_secs(60)),
+                };
+                if status.cpu_fallback {
+                    eprintln!("[tauri] {}: {}", sidecar::CPU_FALLBACK, status.reason.as_deref().unwrap_or(""));
+                }
+                if let Some(rt) = app_handle.try_state::<Runtime>() {
+                    if let Ok(mut g) = rt.0.lock() { *g = Some(status.clone()); }
+                }
+                let _ = app_handle.emit("runtime-status", &status);
 
                 // Wait up to 90 min (first-run engine download can be large), then navigate.
                 let ready = wait_for_server("http://127.0.0.1:8000/", 90 * 60);

@@ -44,7 +44,7 @@ def test_rows_without_features_are_skipped_not_zeroed(tmp_path, monkeypatch):
     assert rows[0]["breakdown"]["Technical"] == 0.5
 
 
-def test_star_endpoint_snapshots_features(tmp_path, monkeypatch):
+def test_grade_endpoint_snapshots_features(tmp_path, monkeypatch):
     """Rating a photo stores its grade-time features on the rating itself."""
     import asyncio
     _isolate(tmp_path, monkeypatch)
@@ -57,7 +57,7 @@ def test_star_endpoint_snapshots_features(tmp_path, monkeypatch):
     monkeypatch.setattr(lance_store, "query_by_paths",
                         lambda paths: [{"path": paths[0], "score": 0.55, "personal_score": None,
                                         "breakdown": bd}])
-    asyncio.run(grading.personal_star({"path": "C:/x/DSC1.ARW", "stars": 3}))
+    asyncio.run(grading.personal_grade({"path": "C:/x/DSC1.ARW", "grade": "Mid"}))
     e = rs._read_raw()["C:/x/DSC1.ARW"]
     assert e["stars"] == 3 and e["score"] == 0.55
     assert e["features"] == {"Technical": 0.61, "_subject_sharp": 0.7, "_pan": True}

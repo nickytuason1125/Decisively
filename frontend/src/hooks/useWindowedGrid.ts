@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 /* useWindowedGrid — zero-dependency row windowing for the contact sheets.
  *
@@ -69,9 +69,15 @@ export function useWindowedGrid(opts: {
     nodeRef.current = node;
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const node = nodeRef.current;
     if (!node) return;
+    // Measure before the first paint. Waiting for the ResizeObserver's first
+    // callback painted one frame at width 0 — a single giant column that then
+    // reflowed into the grid (UX audit #17).
+    const r = node.getBoundingClientRect();
+    setWidth(node.clientWidth || r.width);
+    setHeight(node.clientHeight || r.height);
     const ro = new ResizeObserver(entries => {
       for (const e of entries) {
         setWidth(e.contentRect.width);
@@ -92,7 +98,8 @@ export function useWindowedGrid(opts: {
   const totalRows = Math.ceil(itemCount / cols);
   const startRow = Math.max(0, Math.floor((scrollTop - offsetTop) / rowHeight) - overscanRows);
   const visibleRows = Math.ceil(height / Math.max(1, rowHeight)) + overscanRows * 2;
-  const endRow = Math.min(totalRows, startRow + visibleRows);
+  // Unmeasured: render no tiles rather than a wrong layout.
+  const endRow = width > 0 ? Math.min(totalRows, startRow + visibleRows) : startRow;
 
   const onScroll = useCallback((e: { currentTarget: { scrollTop: number } }) => {
     // Scroll events fire many times per display frame; without coalescing each

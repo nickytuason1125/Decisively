@@ -8,8 +8,13 @@ const backendProxy = {
   '/static': { target: 'http://127.0.0.1:8000', changeOrigin: true },
 };
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   plugins: [react()],
+  // Release bundles: drop debug logging and debugger statements. console.warn
+  // and console.error stay: the engine's crash reports read them.
+  esbuild: command === 'build'
+    ? { drop: ['debugger'], pure: ['console.log', 'console.info', 'console.debug', 'console.trace'] }
+    : undefined,
   // Build stamp baked into the bundle at build time. The UI compares it to
   // what it last loaded (localStorage) and reloads itself once when a newer
   // build exists — no more "rebuilt dist, window kept running old JS".
@@ -34,6 +39,7 @@ export default defineConfig({
     },
   },
   build: {
+    sourcemap: false,
     emptyOutDir: true,
     rollupOptions: {
       output: {
@@ -43,4 +49,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))

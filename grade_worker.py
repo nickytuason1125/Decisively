@@ -102,7 +102,14 @@ def grade_worker_main(
             # A warning only — the selector's estimate is conservative and runs
             # below it often still succeed, so this must never block a grade.
             _free = tier_select.free_ram_gb()
-            if _free < tier_select.ram_need_gb(_tier):
+            try:
+                import cloud_engine as _ce_tier
+                _cloud = _ce_tier.enabled()
+            except Exception:
+                _cloud = False
+            # On the cloud engine this computer's memory doesn't decide
+            # anything, so the warning would only alarm (UX audit #6).
+            if not _cloud and _free < tier_select.ram_need_gb(_tier):
                 q.put({"progress": 0.0,
                        "desc": f"Quality: {_tier_label} — only {_free:.1f} GB RAM free; "
                                f"close a couple of apps if this fails"})

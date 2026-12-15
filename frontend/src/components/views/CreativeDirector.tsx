@@ -217,7 +217,7 @@ creativeVerdict: string | null; creativeJudgeMeta: any;
                     </button>
                     {savedPrompts.length > 0 && (
                       <div className="flex flex-col gap-1">
-                        <span className="text-xs uppercase tracking-wide text-ink-3 select-none">Saved prompts</span>
+                        <span className="text-xs text-ink-3 select-none">Saved prompts</span>
                         {savedPrompts.map(t => (
                           <div key={t} className="flex items-start gap-1">
                             <button type="button"
@@ -263,7 +263,7 @@ creativeVerdict: string | null; creativeJudgeMeta: any;
                     <div className="mt-1 flex flex-col gap-1">
                       {Object.entries(groups).map(([group, chips]) => (
                         <div key={group} className="flex items-start gap-1">
-                          <span className="shrink-0 text-xs uppercase tracking-wide text-ink-3 select-none pt-1"
+                          <span className="shrink-0 text-xs text-ink-3 select-none pt-1"
                             style={{ width: 76 }}>{group}</span>
                           <div className="flex flex-wrap gap-1 flex-1 min-w-0">
                             {(expandedChipGroups[group] ? chips : chips.slice(0, 6)).map(chip => (
@@ -762,7 +762,7 @@ creativeVerdict: string | null; creativeJudgeMeta: any;
                             style={{borderRadius:'var(--r-md)', overflow:'hidden', border:`1px solid ${T.line}`, background:T.surface, display:'flex', flexDirection:'column', boxShadow:`0 2px 12px ${T.well}`, cursor:'grab'}}>
                             {/* Slot header */}
                             <div style={{padding:'8px 12px', background:T.raised, borderBottom:`2px solid ${sc}`, display:'flex', alignItems:'center', gap:8}}>
-                              <span style={{fontSize:'var(--text-xs)', fontWeight:600, letterSpacing:'var(--track-label)', color:sc, textTransform:'uppercase', flex:1}}>{slot}</span>
+                              <span style={{fontSize:'var(--text-xs)', fontWeight:600, color:sc,  flex:1}}>{slot}</span>
                               <span style={{fontSize:'var(--text-xs)', color:T.ink3, fontWeight:600, background:T.raisedHover, borderRadius:'var(--r-sm)', padding:'1px 6px'}}>
                                 {i+1}/{ordered.length}
                               </span>

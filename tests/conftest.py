@@ -23,6 +23,8 @@ os.environ["FIRSTCUT_LANCE_DIR"] = str(_TMP / "lance.db")
 # that exercise it set FIRSTCUT_LIB_TIER_FILE explicitly anyway (see
 # test_library_tier.py); this default keeps every OTHER test hermetic.
 os.environ["FIRSTCUT_LIB_TIER_FILE"] = str(_TMP / "library_tier.json")
+# Sorting stars (cache/sort_stars.json) are user state too.
+os.environ["FIRSTCUT_SORT_STARS_PATH"] = str(_TMP / "sort_stars.json")
 
 # Scrub session-level SIGLIP/FIRSTCUT overrides (2026-09-13). The dev machine's
 # terminal had SIGLIP_TIER=low set at session level; it leaked into the pytest
@@ -32,7 +34,7 @@ os.environ["FIRSTCUT_LIB_TIER_FILE"] = str(_TMP / "library_tier.json")
 # Tests that WANT an override set it explicitly; a stray one from the shell
 # session must never be able to fake a failure.
 for _k in list(os.environ):
-    if _k.startswith(("SIGLIP_", "FIRSTCUT_")) and _k not in ("FIRSTCUT_LANCE_DIR", "FIRSTCUT_LIB_TIER_FILE"):
+    if _k.startswith(("SIGLIP_", "FIRSTCUT_")) and _k not in ("FIRSTCUT_LANCE_DIR", "FIRSTCUT_LIB_TIER_FILE", "FIRSTCUT_SORT_STARS_PATH"):
         del os.environ[_k]
 
 # The cloud LLM reads cache/cloud_llm.json, so a photographer who switched it

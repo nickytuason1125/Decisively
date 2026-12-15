@@ -1,5 +1,6 @@
 import { Layers, Eye, EyeOff, Wand2, Copy, Download, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import axios from 'axios';
 import { Button } from '../ui/Button';
 import { Thumb } from '../photo/Thumb';
@@ -27,7 +28,7 @@ export function AnalysisPanel({
   parseCritique, deepCritique, setDeepCritique, deepCritiqueLoading, setDeepCritiqueLoading,
   reasoningOverlayUrl, buildReasoningFromBreakdown,
   infoTab, setInfoTab, selectedIds, setSelectedIds,
-  handleCopyPath, handleSetStars, setMainTab, copied,
+  handleCopyPath, handleSetStars, handleTeachGrade, setMainTab, copied,
   onFindPerson,
   handleGenerate, handleCreateFromSelection,
   hasPrev, hasNext, selIdx, filteredPhotos,
@@ -44,6 +45,7 @@ export function AnalysisPanel({
   infoTab: string; setInfoTab: (v: string) => void;
   selectedIds: Set<string>; setSelectedIds: React.Dispatch<React.SetStateAction<Set<string>>>;
   handleCopyPath: () => void; handleSetStars: (id: string, stars: number) => void;
+  handleTeachGrade: (id: string, grade: 'Strong' | 'Mid' | 'Weak' | null) => void;
   setMainTab: (v: string) => void; copied: boolean;
   onFindPerson: (paths: string[]) => void;
   handleGenerate: () => void; handleCreateFromSelection: () => void;
@@ -54,6 +56,9 @@ export function AnalysisPanel({
    * entries so long sessions never accumulate unbounded face-crop payloads.
    * Fetched only while the analysis tab is open. */
   const [facesByPath, setFacesByPath] = useState<Record<string, any>>({});
+  // The photo's findings are also drawn on the image (LoupeStage's slot).
+  const [_portalSlot, setPortalSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => { setPortalSlot(document.getElementById('loupe-info-slot')); }, [selId, infoTab]);
   const facesRef = useRef(facesByPath);
   facesRef.current = facesByPath;
   useEffect(() => {
@@ -114,8 +119,8 @@ export function AnalysisPanel({
                           the picture. The exact figure lives in Breakdown. */}
                       <span style={{
                         display: 'inline-block',
-                        fontSize: 'var(--text-sm)', fontWeight: 700, letterSpacing: 'var(--track-label)',
-                        textTransform: 'uppercase', padding: '4px 10px', borderRadius: 'var(--r-sm)',
+                        fontSize: 'var(--text-sm)', fontWeight: 700, 
+                          padding: '4px 10px', borderRadius: 'var(--r-sm)',
                         color: gc(sel.grade), border: `1px solid ${gc(sel.grade)}`,
                       }}>
                         {gradeLabel(sel.grade)}
@@ -155,8 +160,8 @@ export function AnalysisPanel({
                   <div style={{ marginTop: 8 }}>
                     <StarRating stars={sel.stars ?? 0} size={22} onSet={n => handleSetStars(sel.id, n)}/>
                   </div>
-                  {/* Grade pills — one click rates the photo (Strong 5★, Mid 3★,
-                      Weak 1★): the fast way to teach the grader your taste. */}
+                  {/* Grade pills — the ONLY way to teach the grader (stars are
+                      for sorting). Clicking your own grade again clears it. */}
                   {isDone && (
                     <div style={{ display:'flex', gap:4, marginTop:8 }}>
                       {(['Strong','Mid','Weak'] as const).map(g => {
@@ -166,17 +171,20 @@ export function AnalysisPanel({
                         // disagree with the verdict badge right above it.
                         const isActive = gradeKey(g) === gradeKey(sel.grade ?? '');
                         const col = g.includes('Strong') ? T.gradeStrong : g.includes('Mid') ? T.ink2 : T.gradeWeak;
-                        const stars = g === 'Strong' ? 5 : g === 'Mid' ? 3 : 1;
+                        const mine = isActive && !!sel.taught;
                         return (
                           <button key={g} type="button"
-                            title={`Rate as ${gradeLabel(g)} (${stars}★) — teaches the grader your taste`}
-                            onClick={() => handleSetStars(sel.id, stars)}
+                            aria-pressed={mine}
+                            title={mine
+                              ? `Your grade. Click to go back to the grader's own.`
+                              : `Grade this ${gradeLabel(g)}. Teaches the grader your taste; stars don't.`}
+                            onClick={() => handleTeachGrade(sel.id, mine ? null : g)}
                             style={{ flex:1, padding:'3px 0', borderRadius:'var(--r-sm)', fontSize:'var(--text-xs)', fontWeight:600,
                               textAlign:'center', userSelect:'none', cursor:'pointer',
                               background: isActive ? T.raisedHover : 'transparent',
                               border: `1px solid ${isActive ? col : T.lineStrong}`,
                               color: isActive ? col : T.ink3 }}>
-                            {gradeLabel(g)}
+                            {gradeLabel(g)}{mine ? ' · yours' : ''}
                           </button>
                         );
                       })}
@@ -310,14 +318,14 @@ export function AnalysisPanel({
                         {sel.is_verified && (
                           <div style={{ display:'inline-flex', alignItems:'center', gap:5, padding:'4px 10px', borderRadius:'var(--r-sm)', background:T.raised, border:`1px solid ${T.gradeStrong}`, alignSelf:'flex-start' }}>
                             <div style={{ width:6, height:6, borderRadius:'var(--r-round)', background:T.gradeStrong }}/>
-                            <span style={{ fontSize:'var(--text-xs)', fontWeight:700, letterSpacing:'var(--track-label)', color:T.gradeStrong }}>VERIFIED</span>
+                            <span style={{ fontSize:'var(--text-xs)', fontWeight:700, color:T.gradeStrong }}>VERIFIED</span>
                           </div>
                         )}
                         {/* Tier label */}
                         {tierWord && (
                           <div style={{ display:'flex', alignItems:'center', gap:8 }}>
                             <div style={{ width:10, height:10, borderRadius:'var(--r-round)', background:gradeCol, flexShrink:0 }}/>
-                            <span style={{ fontSize:'var(--text-sm)', fontWeight:600, letterSpacing:'var(--track-label)', color:gradeCol }}>{tierWord.toUpperCase()}</span>
+                            <span style={{ fontSize:'var(--text-sm)', fontWeight:600, color:gradeCol }}>{tierWord.toUpperCase()}</span>
                           </div>
                         )}
                         {/* Personal-taste telemetry removed (2026-09-14, user
@@ -342,7 +350,7 @@ export function AnalysisPanel({
                           return (
                             <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
                               <div style={{ display:'flex', alignItems:'center', gap:8 }}>
-                                <span style={{ fontSize:'var(--text-xs)', fontWeight:700, letterSpacing:'var(--track-label)', color:T.ink3 }}>
+                                <span style={{ fontSize:'var(--text-xs)', fontWeight:700, color:T.ink3 }}>
                                   FACES · {n}
                                 </span>
                                 <span className="t-num" style={{ fontSize:'var(--text-xs)', color: verdict.c, fontWeight:600 }}>
@@ -398,10 +406,10 @@ export function AnalysisPanel({
                                     alignItems:'center', marginBottom: v !== null ? 5 : 0 }}>
                                     {label && (
                                       <span style={{ fontSize:'var(--text-xs)', fontWeight:500,
-                                        letterSpacing:'var(--track-label)', color:bc }}>{label.toUpperCase()}</span>
+                                        color:bc }}>{label.toUpperCase()}</span>
                                     )}
                                     {vpct !== null && (
-                                      <span style={{ fontSize:'var(--text-xs)', fontWeight:600, letterSpacing:'var(--track-label)', textTransform:'uppercase',
+                                      <span style={{ fontSize:'var(--text-xs)', fontWeight:600, 
                                         color:bc }}>{aspectTier(v ?? 0)}</span>
                                     )}
                                   </div>
@@ -444,13 +452,13 @@ export function AnalysisPanel({
                               </div>
                               {_dnarr && (
                                 <div style={{ animation:'fadeIn .4s cubic-bezier(.2,0,0,1)' }}>
-                                  <span style={{ fontSize:'var(--text-xs)', fontWeight:500, letterSpacing:'var(--track-label)', color:T.ink3 }}>NARRATIVE</span>
+                                  <span style={{ fontSize:'var(--text-xs)', fontWeight:500, color:T.ink3 }}>Narrative</span>
                                   <p style={{ fontSize:'var(--text-sm)', color:T.ink2, lineHeight:'var(--leading-prose)', margin:'4px 0 0' }}>{_dnarr}</p>
                                 </div>
                               )}
                               {_dgeo && (
                                 <div style={{ animation:'fadeIn .4s cubic-bezier(.2,0,0,1)' }}>
-                                  <span style={{ fontSize:'var(--text-xs)', fontWeight:500, letterSpacing:'var(--track-label)', color:T.ink3 }}>GEOMETRY</span>
+                                  <span style={{ fontSize:'var(--text-xs)', fontWeight:500, color:T.ink3 }}>Geometry</span>
                                   <p style={{ fontSize:'var(--text-sm)', color:T.ink2, lineHeight:'var(--leading-prose)', margin:'4px 0 0' }}>{_dgeo}</p>
                                 </div>
                               )}
@@ -463,7 +471,7 @@ export function AnalysisPanel({
                               )}
                               {_vbboxes.length > 0 && (
                                 <div style={{ display:'flex', flexDirection:'column', gap:4 }}>
-                                  <span style={{ fontSize:'var(--text-xs)', fontWeight:500, letterSpacing:'var(--track-label)', color:T.ink3 }}>SPATIAL ANCHORS</span>
+                                  <span style={{ fontSize:'var(--text-xs)', fontWeight:500, color:T.ink3 }}>Spatial anchors</span>
                                   {_vbboxes.map((b, bi) => {
                                     const guide  = regionGuide(b.label);
                                     const dotCol = tierColor(guide.tier);
@@ -475,7 +483,7 @@ export function AnalysisPanel({
                                         <div style={{ width:6, height:6, borderRadius:'var(--r-round)',
                                           background:dotCol, flexShrink:0, marginTop:4 }}/>
                                         <div style={{ flex:1, minWidth:0 }}>
-                                          <span style={{ fontSize:'var(--text-xs)', fontWeight:500, letterSpacing:'var(--track-label)',
+                                          <span style={{ fontSize:'var(--text-xs)', fontWeight:500, 
                                             color:dotCol }}>{`${tierIcon(guide.tier)} ${guide.title}`.toUpperCase()}</span>
                                           {coach && (
                                             <p style={{ fontSize:'var(--text-sm)', color:T.ink2, lineHeight:'var(--leading-prose)', margin:'2px 0 0' }}>
@@ -516,7 +524,10 @@ export function AnalysisPanel({
                     <p style={{ fontSize:'var(--text-sm)', color:T.ink3, lineHeight:'var(--leading-prose)' }}>Grade your folder to see analysis.</p>
                   )
                 )}
-                {infoTab === 'breakdown' && (
+                {/* Runs for every tab once graded: the findings it builds are also
+                    drawn on the photo, which should not vanish on Analysis/EXIF.
+                    Its own list is only displayed on the Breakdown tab. */}
+                {(infoTab === 'breakdown' || isGraded) && (
                   isGraded ? (
                     (() => {
                       const raw: Record<string, any> = sel?.breakdown ?? {};
@@ -856,6 +867,11 @@ export function AnalysisPanel({
                         _checks.push({ key:'GEOMETRY', label:'Geometry', value:v, state:s, isLimit:_limitingCheck === 'GEOMETRY' && _tier !== 'strong', note });
                       }
 
+                      // Rows that only say "Not Scored" / "Not Applicable" carry no
+                      // information about this photo — leave them out.
+                      const _shownChecks = _checks.filter(c =>
+                        !(c.state === 'neutral' && /^Not (Scored|Applicable|Required)$/.test(c.value)));
+
                       const _csCol = (s: _CS) =>
                         s === 'good' ? T.gradeStrong : s === 'ok' ? T.ink2 : s === 'bad' ? T.gradeWeak : T.ink3;
 
@@ -919,7 +935,8 @@ export function AnalysisPanel({
                       const _altName   = _altM ? _altM[1] : '';
 
                       return (
-                        <div className="animate-fade-in flex flex-col gap-4">
+                        <div className="animate-fade-in flex flex-col gap-4"
+                          style={infoTab === 'breakdown' ? undefined : { display: 'none' }}>
 
                           {/* ── Burst Context ─────────────────────────────────── */}
                           {_isBurst && (
@@ -974,18 +991,28 @@ export function AnalysisPanel({
                           )}
 
                           {/* ── Evidence Checklist ────────────────────────────── */}
-                          {_checks.length > 0 && (
+                          {_portalSlot && _shownChecks.length > 0 && createPortal(
+                            <div className="flex flex-wrap gap-1">
+                              {_shownChecks.slice(0, 5).map(c => (
+                                <span key={c.key} className="glass inline-flex items-center gap-1 rounded-md px-2 py-px text-xs text-ink">
+                                  <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ background: _csCol(c.state) }}/>
+                                  {c.label} · {c.value}
+                                </span>
+                              ))}
+                            </div>, _portalSlot)}
+                          {_shownChecks.length > 0 && (
                             <div>
                               <div style={{ display:'flex', alignItems:'baseline', gap:8, marginBottom:8 }}>
-                                <span style={{ fontSize:'var(--text-xs)', fontWeight:500, letterSpacing:'var(--track-label)',
-                                  textTransform:'uppercase', color:T.ink3 }}>Judge's Eye</span>
-                                <span style={{ fontSize:'var(--text-xs)', color:T.ink3, opacity:.6 }}>— what's working and what to fix</span>
+                                <span style={{ fontSize:'var(--text-xs)', fontWeight:500, 
+                          color:T.ink3 }}>Judge's Eye</span>
                               </div>
                               <div style={{ display:'flex', flexDirection:'column',
                                 borderRadius:'var(--r-md)', overflow:'hidden', border:`1px solid ${T.line}` }}>
-                                {_checks.map(({ key, label, value, state, isLimit, note }, ci) => {
+                                {_shownChecks.map(({ key, label, value, state, isLimit, note }, ci) => {
                                   const col = _csCol(state);
-                                  const showNote = !!note && (state === 'bad' || isLimit || _tier !== 'strong');
+                                  // One explanation, not five: only the row that caps
+                                  // the grade (or an outright failure) says why.
+                                  const showNote = !!note && (state === 'bad' || isLimit);
                                   return (
                                     <div key={key} style={{
                                       padding:'8px 11px',
@@ -993,20 +1020,20 @@ export function AnalysisPanel({
                                       // by a red or amber wash behind the text.
                                       background: isLimit ? T.raisedHover
                                         : ci % 2 === 0 ? T.raised : T.ground,
-                                      borderBottom: ci < _checks.length - 1 ? `1px solid ${T.line}` : 'none' }}>
+                                      borderBottom: ci < _shownChecks.length - 1 ? `1px solid ${T.line}` : 'none' }}>
                                     <div style={{ display:'flex', alignItems:'center', gap:10, flexWrap:'wrap', minWidth:0 }}>
                                         <div style={{ width:6, height:6, borderRadius:'var(--r-round)',
                                           background:col, flexShrink:0 }}/>
-                                        <span style={{ fontSize:'var(--text-xs)', fontWeight:500, letterSpacing:'var(--track-label)',
-                                          color:T.ink3, minWidth:62, flexShrink:0, textTransform:'uppercase' }}>{label}</span>
+                                        <span style={{ fontSize:'var(--text-xs)', fontWeight:500, 
+                                          color:T.ink3, minWidth:62, flexShrink:0 }}>{label}</span>
                                         {/* minWidth:0 + flex:1 lets a long value wrap inside the row
                                             instead of shoving the FIX/FAILED tag into the label — that
                                             overlap was the "misaligned right panel" bug in a 280px column. */}
                                         <span style={{ fontSize:'var(--text-xs)', fontWeight:600, color:col, flex:'1 1 auto', minWidth:0 }}>{value}</span>
                                         {isLimit && (
                                           <span style={{ flexShrink:0, fontSize:'var(--text-xs)', fontWeight:600,
-                                            letterSpacing:'var(--track-label)', color: _tier === 'weak' ? T.gradeWeak : T.ink2,
-                                            textTransform:'uppercase' }}>
+                                            color: _tier === 'weak' ? T.gradeWeak : T.ink2,
+ }}>
                                             {_tier === 'weak' ? '↑ WHAT FAILED' : '↑ WHAT TO FIX'}
                                           </span>
                                         )}
@@ -1033,9 +1060,6 @@ export function AnalysisPanel({
                             <div className="flex flex-col gap-2">
                               <div>
                                 <p className="t-label">Visual language</p>
-                                <p className="mt-px text-sm text-ink-3">
-                                  The photographic tradition this frame is working in.
-                                </p>
                               </div>
                               <div className="flex flex-col gap-1">
                                 {_teleTags.map(({ key, label, detail, dominant }) => (

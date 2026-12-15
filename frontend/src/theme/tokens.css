@@ -222,11 +222,10 @@
  * Labels are Geist at 600, uppercase, tracked +.08em — no second family
  * needed. Numbers go to Geist Mono via .t-num. */
 
+/* Sentence-case labels (2026 reskin): tiny tracked capitals read as 2015. */
 .t-label {
   font-family: var(--font-sans);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: .08em;
+  font-weight: 500;
   font-size: var(--text-xs);
   color: var(--ink-3);
 }
@@ -240,8 +239,10 @@
 /* Every number in the app: scores, EXIF, counts, frame IDs. Tabular figures so
  * score columns actually align, slashed zero so 0 and O never trade places in
  * a filename or an ISO value. */
+/* Geist itself, not Geist Mono: tabular figures already align columns, and a
+ * monospace face in every count made the chrome look like a terminal. */
 .t-num {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'zero' 1;
 }

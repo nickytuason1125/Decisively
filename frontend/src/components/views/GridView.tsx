@@ -170,7 +170,7 @@ export function GridView({
     <div style={{ flex:1, display:'flex', flexDirection:'column', overflow:'hidden', position:'relative' }}>
       {/* One quiet toolbar row: selection, density, dupes, ambient status and
           counts - everything the sheet needs, nothing it doesn't. */}
-      <div className="flex h-8 shrink-0 items-center justify-between border-b border-line bg-surface px-2">
+      <div className="flex h-8 shrink-0 items-center justify-between bg-ground px-3">
         <div className="flex items-center gap-2">
           <Button size="sm" variant={selectMode ? 'solid' : 'quiet'}
             onClick={() => { setSelectMode(!selectMode); setSelectedIds(new Set()); }}
@@ -185,9 +185,7 @@ export function GridView({
             </Button>
           )}
 
-          <div className="h-4 w-px shrink-0 bg-line"/>
-          <label className="flex items-center gap-1">
-            <span className="t-label">Size</span>
+          <label className="flex items-center gap-1 text-ink-3" title="Thumbnail size">
             <input type="range" min={140} max={420} step={20} value={density}
               onChange={e => setDensity(Number(e.target.value))}
               aria-label="Thumbnail size"
@@ -196,11 +194,10 @@ export function GridView({
 
           {onToggleDupes && dupesCount !== undefined && dupesCount > 0 && (
             <>
-              <div className="h-4 w-px shrink-0 bg-line"/>
               <Button size="sm" variant={showDuplicates ? 'solid' : 'quiet'} onClick={onToggleDupes}
                 title={showDuplicates ? 'Hide duplicate shots' : 'Show duplicate shots'}
                 icon={<Copy size={10}/>}>
-                Dupes <span className="t-num ml-1 opacity-70">{dupesCount}</span>
+                Similar shots <span className="t-num ml-1 opacity-70">{dupesCount}</span>
               </Button>
             </>
           )}
@@ -216,8 +213,9 @@ export function GridView({
           )}
         </div>
         <span className="t-num text-xs text-ink-3">
-          {shownCount != null && (<><span>{shownCount}</span> shown · </>)}
-          {photos.length} photos
+          {shownCount != null && shownCount !== photos.length
+            ? <>{shownCount} of {photos.length}</>
+            : <>{photos.length} photos</>}
         </span>
       </div>
 

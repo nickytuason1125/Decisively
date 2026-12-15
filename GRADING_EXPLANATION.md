@@ -1,8 +1,8 @@
-# How FirstCut Grades Pictures
+# How Decisively Grades Pictures
 
 ## Grading Process Overview
 
-FirstCut uses a multi-dimensional analysis approach to grade photographs, evaluating them across several key criteria to determine their overall quality and suitability for various purposes.
+Decisively uses a multi-dimensional analysis approach to grade photographs, evaluating them across several key criteria to determine their overall quality and suitability for various purposes.
 
 ## Core Grading Dimensions
 
@@ -85,4 +85,4 @@ The system is designed to be improved over time through:
 
 ## Conclusion
 
-While no automated system can perfectly replicate human judgment, FirstCut's multi-dimensional approach with optional enhanced models (YuNet for better face detection and NIMA for human-rated aesthetics) provides a robust framework for photo evaluation that minimizes false positives and negatives while offering actionable feedback for improvement.
+While no automated system can perfectly replicate human judgment, Decisively's multi-dimensional approach with optional enhanced models (YuNet for better face detection and NIMA for human-rated aesthetics) provides a robust framework for photo evaluation that minimizes false positives and negatives while offering actionable feedback for improvement.

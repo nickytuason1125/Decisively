@@ -1202,23 +1202,59 @@ async def calibration_retest_new():
 
 @router.post("/api/personal/star")
 async def personal_star(payload: dict):
-    """
-    Record a star rating on a single photo.
+    """Sorting stars (0 clears). Never changes a grade and never teaches.
 
-    Stars map to grade labels (see ratings_store.grade_for_stars):
-        4-5 → Strong ✅   2-3 → Mid ⚠️   1 → Weak ❌   0 → clear rating
-
-    Product rule (revised 2026-10-03 — the photographer: "The star ratings
-    are legit trained"): a star sets ground truth for THIS photo immediately,
-    and also feeds the taste learner. Every 25 new ratings a background refit
-    runs (master_judge.maybe_autofit); its result changes OTHER photos' grades
-    only if it beats the current grader on held-out shoots (bootstrap CI of
-    the 3-class agreement gain above zero). A lost challenge is recorded and
-    changes nothing. FIRSTCUT_MASTER_JUDGE_OFF=1 disables all of it.
+    Decoupled 2026-12-15: photographers use stars as workflow marks, so a star
+    that regraded the photo and trained the learner regraded libraries behind
+    their back. Teaching is /api/personal/grade (the Strong/Mid/Weak buttons).
     """
+    path = str(payload.get("path", "")).strip()
     try:
-        path  = str(payload.get("path", "")).strip()
         stars = int(payload.get("stars", 0))
+    except (TypeError, ValueError):
+        raise HTTPException(422, "stars must be 0-5")
+    if not 0 <= stars <= 5:
+        raise HTTPException(422, "stars must be 0-5")
+    if not path:
+        return JSONResponse({"ok": True, "skipped": True})
+    import sort_stars
+    sort_stars.set_stars(path, stars)
+    try:
+        import catalog_store as _cs_star
+        _cat = _cs_star.load(_CATALOG_PATH)
+        _ph = next((p for p in _cat.get("photos", []) if p.get("path") == path), None)
+        if _ph is not None and int(_ph.get("stars") or 0) != stars:
+            _ph["stars"] = stars
+            _cs_star.merge_write([_ph], path=_CATALOG_PATH)
+    except Exception as _e_cat:
+        print(f"[star] catalog patch skipped: {_e_cat}")
+    return JSONResponse({"ok": True, "stars": stars})
+
+
+_TEACH_STARS = {"Strong": 5, "Mid": 3, "Weak": 1}
+
+
+@router.post("/api/personal/grade")
+async def personal_grade(payload: dict):
+    """Teach the grader: set THIS photo's grade (Strong / Mid / Weak), or
+    clear your override with grade=null.
+
+    Labels are stored in ratings_store as 5/3/1 (see grade_for_stars), so the
+    whole taste loop is unchanged: the override shows immediately, and every
+    25 new labels a background refit (master_judge.maybe_autofit) may change
+    OTHER photos' grades only if it beats the current grader on held-out
+    shoots. FIRSTCUT_MASTER_JUDGE_OFF=1 disables all of it.
+    """
+    grade = payload.get("grade")
+    key = str(grade).split()[0].capitalize() if grade else ""
+    if grade and key not in _TEACH_STARS:
+        raise HTTPException(422, "grade must be Strong, Mid, Weak or null")
+    return _teach(str(payload.get("path", "")).strip(), _TEACH_STARS.get(key, 0))
+
+
+def _teach(path: str, stars: int):
+    """Store one teaching label (5/3/1; 0 clears) — the pre-2026-12-15 star path."""
+    try:
         if not path:
             return JSONResponse({"ok": True, "skipped": True})
 
@@ -1249,7 +1285,7 @@ async def personal_star(payload: dict):
             _ph_star = next((p for p in _cat_star.get("photos", [])
                              if p.get("path") == path), None)
             if _ph_star is not None:
-                _ph_star["stars"] = stars
+                _ph_star["taught"] = bool(star_grade)
                 if star_grade:
                     _ph_star["grade"] = star_grade
                 else:
@@ -1269,7 +1305,7 @@ async def personal_star(payload: dict):
             print(f"[star] catalog patch skipped: {_e_cat}")
 
         if stars == 0:
-            return JSONResponse({"ok": True, "stars": 0, "grade": _final_grade})
+            return JSONResponse({"ok": True, "taught": False, "grade": _final_grade})
 
         # Best-effort: snapshot the machine score onto the rating so
         # accuracy measurement survives a later re-grade/migration wiping
@@ -1302,8 +1338,7 @@ async def personal_star(payload: dict):
         except Exception as _e_fit:
             print(f"[star] autofit check skipped: {_e_fit}")
 
-        return JSONResponse({"ok": True, "stars": stars, "grade": star_grade,
-                             "star_grade": star_grade})
+        return JSONResponse({"ok": True, "taught": True, "grade": star_grade})
     except Exception as e:
         raise HTTPException(500, str(e))
 

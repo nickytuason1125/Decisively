@@ -188,3 +188,13 @@ def test_vram_manager_import_and_purge_never_load_torch():
     out = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True,
                          timeout=120, cwd=str(ROOT))
     assert out.stdout.strip().endswith("OK"), out.stderr[-1500:]
+
+
+def test_qwen_vlm_grader_import_does_not_load_torch():
+    """Critique details imports this module in cloud mode; torch must stay out."""
+    import subprocess, sys as _sys
+    code = ("import sys; sys.path.insert(0, 'src'); import qwen_vlm_grader; "
+            "print('torch' in sys.modules)")
+    out = subprocess.run([_sys.executable, "-c", code], capture_output=True, text=True,
+                         cwd=str(Path(__file__).resolve().parent.parent), timeout=120)
+    assert out.stdout.strip().splitlines()[-1] == "False", out.stderr[-2000:]
